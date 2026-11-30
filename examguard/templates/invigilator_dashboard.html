@@ -1,0 +1,348 @@
+{% extends "base.html" %}
+
+{% block title %}Invigilator Dashboard — ExamGuard{% endblock %}
+{% block main_class %}page-wide{% endblock %}
+
+{% block nav_links %}
+    <span class="nav-user">Invigilator: {{ invigilator_name }}</span>
+    <a href="{{ url_for('invigilator_logout') }}">Log out</a>
+{% endblock %}
+
+{% block content %}
+
+<style>
+    /* Full-width page */
+    main, .page, .page-wide { max-width: none !important; }
+    body { overflow-x: clip; background: #f3f5fa !important; }
+
+    .dash {
+        --d-card: #ffffff;
+        --d-border: #e3e8f2;
+        --d-text: #1a2236;
+        --d-muted: #6a7691;
+        --d-primary: #4f46e5;
+        --d-primary-dark: #4338ca;
+        --d-primary-soft: #eef0ff;
+        --d-good: #059669;
+        --d-good-soft: #e5f7ef;
+        --d-warn: #d97706;
+        --d-warn-soft: #fff3df;
+        --d-danger: #dc2626;
+        --d-danger-soft: #fdeaea;
+        --d-neutral-soft: #eceff5;
+
+        width: 100vw;
+        margin-left: calc(50% - 50vw);
+        padding: 12px 32px 48px;
+        box-sizing: border-box;
+        color: var(--d-text);
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    .dash * { box-sizing: border-box; }
+    .dash h1, .dash h2 { font-family: inherit; color: var(--d-text); }
+    .dash table, .dash td, .dash th, .dash input, .dash select, .dash button, .dash a, .dash small, .dash b, .dash span { font-family: inherit; }
+
+    /* ---------- Header ---------- */
+    .dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+    .dash-head h1 { margin: 0 0 6px; font-size: 1.9rem; font-weight: 800; letter-spacing: -0.025em; }
+    .dash-head .subtitle { margin: 0; color: var(--d-muted); font-size: .96rem; }
+    .dash-head .count-chip { background: #fff; color: var(--d-primary); border: 1px solid #dadfff; padding: 8px 16px; border-radius: 999px; font-size: .85rem; font-weight: 700; box-shadow: 0 1px 2px rgba(20, 30, 60, .05); }
+
+    /* ---------- Stat cards (clickable) ---------- */
+    .dash .stats { display: grid; gap: 18px; margin-bottom: 24px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    @media (max-width: 1150px) { .dash .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 700px)  { .dash .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash { padding: 12px 14px 36px; } }
+    .dash a.stat-card {
+        position: relative; overflow: hidden; display: block; text-decoration: none; color: inherit;
+        background: linear-gradient(160deg, var(--accent-soft, var(--d-primary-soft)) 0%, #ffffff 55%);
+        border: 1px solid var(--d-border); border-radius: 18px; padding: 20px 22px 18px;
+        box-shadow: 0 1px 3px rgba(20, 30, 60, .05); transition: transform .15s, box-shadow .15s, border-color .15s;
+    }
+    .dash a.stat-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(20, 30, 60, .12); border-color: var(--accent, var(--d-primary)); }
+    .dash a.stat-card .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .dash a.stat-card .lbl { font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; color: var(--d-muted); font-weight: 700; }
+    .dash a.stat-card .ico { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: #fff; color: var(--accent, var(--d-primary)); flex: none; box-shadow: 0 1px 3px rgba(20, 30, 60, .1); }
+    .dash a.stat-card .num { font-size: 2.6rem; font-weight: 800; margin-top: 14px; line-height: 1; letter-spacing: -0.03em; color: var(--accent, var(--d-text)); }
+    .dash a.stat-card .sub { margin-top: 8px; font-size: .8rem; color: var(--d-muted); }
+    .dash a.stat-card.neutral { --accent: var(--d-primary); --accent-soft: var(--d-primary-soft); }
+    .dash a.stat-card.good    { --accent: var(--d-good);    --accent-soft: var(--d-good-soft); }
+    .dash a.stat-card.danger  { --accent: var(--d-danger);  --accent-soft: var(--d-danger-soft); }
+    .dash a.stat-card.warn    { --accent: var(--d-warn);    --accent-soft: var(--d-warn-soft); }
+
+    /* ---------- Panel ---------- */
+    .dash .panel { background: var(--d-card); border: 1px solid var(--d-border); border-radius: 18px; overflow: hidden; box-shadow: 0 2px 8px rgba(20, 30, 60, .05); }
+
+    /* Quick chips */
+    .dash .chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 16px 20px 0; }
+    .dash .chip {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px;
+        font-size: .83rem; font-weight: 600; text-decoration: none; color: var(--d-muted);
+        background: #fff; border: 1px solid var(--d-border); transition: background .15s, color .15s, border-color .15s;
+    }
+    .dash .chip:hover { background: var(--d-neutral-soft); color: var(--d-text); }
+    .dash .chip.active { background: var(--d-primary); color: #fff; border-color: var(--d-primary); }
+
+    /* ---------- Filters ---------- */
+    .dash .toolbar { padding: 14px 20px 18px; border-bottom: 1px solid var(--d-border); }
+    .dash .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .dash .filters .search { position: relative; flex: 1 1 320px; min-width: 220px; }
+    .dash .filters .search span { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--d-muted); pointer-events: none; }
+    .dash .filters input[type="text"], .dash .filters select {
+        height: 44px; border: 1px solid var(--d-border); border-radius: 12px; background: #f8f9fc;
+        color: var(--d-text); font-size: .9rem; padding: 0 14px; transition: border-color .15s, box-shadow .15s, background .15s;
+    }
+    .dash .filters input[type="text"] { width: 100%; padding-left: 38px; }
+    .dash .filters input:focus, .dash .filters select:focus { outline: none; background: #fff; border-color: var(--d-primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, .15); }
+    .dash .btn-x {
+        height: 44px; padding: 0 22px; border-radius: 12px; font-size: .9rem; font-weight: 700;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+        text-decoration: none; cursor: pointer; border: 1px solid transparent; transition: background .15s, transform .1s, box-shadow .15s;
+    }
+    .dash .btn-x:active { transform: scale(.97); }
+    .dash .btn-x.primary { background: var(--d-primary); color: #fff; }
+    .dash .btn-x.primary:hover { background: var(--d-primary-dark); box-shadow: 0 6px 14px rgba(79, 70, 229, .3); }
+    .dash .btn-x.ghost { background: #fff; color: var(--d-muted); border-color: var(--d-border); }
+    .dash .btn-x.ghost:hover { background: var(--d-neutral-soft); color: var(--d-text); }
+    .dash .btn-x.small { height: 36px; padding: 0 16px; font-size: .85rem; }
+
+    /* ---------- Table ---------- */
+    .dash .table-scroll { overflow-x: auto; }
+    .dash table.sessions { width: 100%; border-collapse: collapse; min-width: 1000px; }
+    .dash table.sessions thead th {
+        text-align: left; padding: 14px 20px; background: #f8f9fc; white-space: nowrap;
+        font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--d-muted);
+        font-weight: 700; border-bottom: 1px solid var(--d-border);
+    }
+    .dash table.sessions tbody td { padding: 16px 20px; border-bottom: 1px solid var(--d-border); vertical-align: middle; font-size: .92rem; }
+    .dash table.sessions tbody tr { transition: background .12s; }
+    .dash table.sessions tbody tr[data-href] { cursor: pointer; }
+    .dash table.sessions tbody tr:hover { background: #f6f7ff; }
+    .dash table.sessions tbody tr:last-child td { border-bottom: none; }
+    .dash table.sessions tbody tr.row-high { box-shadow: inset 4px 0 0 var(--d-danger); }
+    .dash td.nowrap { white-space: nowrap; }
+
+    .dash .cand { display: flex; align-items: center; gap: 14px; min-width: 250px; }
+    .dash .cand img, .dash .cand .avatar { width: 44px; height: 44px; border-radius: 50%; flex: none; object-fit: cover; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--d-border); }
+    .dash .cand .avatar { display: grid; place-items: center; background: var(--d-primary-soft); color: var(--d-primary); font-weight: 800; }
+    .dash .cand .name { font-weight: 700; line-height: 1.2; }
+    .dash .cand small { display: block; color: var(--d-muted); font-size: .8rem; margin-top: 3px; }
+    .dash .muted { color: var(--d-muted); }
+    .dash .when b { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .dash .when span { color: var(--d-muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+    .dash .score { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .dash .score b { font-size: 1rem; }
+
+    /* Tags */
+    .dash .tag {
+        display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+        font-size: .76rem; font-weight: 700; white-space: nowrap; background: var(--d-neutral-soft); color: var(--d-muted);
+    }
+    .dash .tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .dash .tag.plain::before { display: none; }
+    .dash .tag.t-progress  { background: var(--d-primary-soft); color: var(--d-primary); }
+    .dash .tag.t-paused    { background: var(--d-warn-soft);    color: var(--d-warn); }
+    .dash .tag.t-submitted { background: var(--d-good-soft);    color: var(--d-good); }
+    .dash .tag.r-high   { background: var(--d-danger-soft); color: var(--d-danger); }
+    .dash .tag.r-medium { background: var(--d-warn-soft);   color: var(--d-warn); }
+    .dash .tag.r-low    { background: var(--d-good-soft);   color: var(--d-good); }
+    .dash .tag.r-pending{ background: var(--d-neutral-soft); color: var(--d-muted); }
+
+    /* Integrity meter */
+    .dash .meter { display: flex; align-items: center; gap: 10px; min-width: 140px; }
+    .dash .meter .bar { flex: 1; height: 8px; border-radius: 99px; background: var(--d-neutral-soft); overflow: hidden; }
+    .dash .meter .bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--d-good); transition: width .5s ease; }
+    .dash .meter .bar i.m-mid { background: var(--d-warn); }
+    .dash .meter .bar i.m-bad { background: var(--d-danger); }
+    .dash .meter b { font-size: .88rem; min-width: 38px; font-variant-numeric: tabular-nums; }
+
+    .dash .empty-state { text-align: center; padding: 64px 20px; color: var(--d-muted); }
+    .dash .empty-state .big { font-size: 2.6rem; margin-bottom: 8px; }
+    .dash .empty-state p { margin: 0 0 16px; }
+
+    @media (max-width: 640px) {
+        .dash-head h1 { font-size: 1.45rem; }
+        .dash .filters select, .dash .filters .btn-x { flex: 1 1 45%; }
+    }
+</style>
+
+{% set no_filter = not (filters.q or filters.risk or filters.status or filters.review) %}
+
+<div class="dash">
+
+    <div class="dash-head">
+        <div>
+            <h1>Invigilator dashboard</h1>
+            <p class="subtitle">Select a candidate session and click <b>Review</b> to open the full integrity report.</p>
+        </div>
+        <span class="count-chip">{{ sessions|length }} session{{ '' if sessions|length == 1 else 's' }} shown</span>
+    </div>
+
+    <div class="stats">
+        <a class="stat-card neutral" href="{{ url_for('invigilator_dashboard') }}">
+            <div class="top"><span class="lbl">Total sessions</span><span class="ico">&#128221;</span></div>
+            <div class="num">{{ stats.total }}</div>
+            <div class="sub">All exam sessions</div>
+        </a>
+        <a class="stat-card good" href="{{ url_for('invigilator_dashboard', status='in_progress') }}">
+            <div class="top"><span class="lbl">Live / unfinished</span><span class="ico">&#9679;</span></div>
+            <div class="num">{{ stats.live }}</div>
+            <div class="sub">Currently running</div>
+        </a>
+        <a class="stat-card danger" href="{{ url_for('invigilator_dashboard', risk='High') }}">
+            <div class="top"><span class="lbl">High risk</span><span class="ico">&#9888;</span></div>
+            <div class="num">{{ stats.high_risk }}</div>
+            <div class="sub">Needs attention</div>
+        </a>
+        <a class="stat-card warn" href="{{ url_for('invigilator_dashboard') }}">
+            <div class="top"><span class="lbl">Open alerts</span><span class="ico">&#128276;</span></div>
+            <div class="num">{{ stats.open_alerts }}</div>
+            <div class="sub">Unresolved alerts</div>
+        </a>
+        <a class="stat-card neutral" href="{{ url_for('invigilator_dashboard', review='pending') }}">
+            <div class="top"><span class="lbl">Awaiting review</span><span class="ico">&#9203;</span></div>
+            <div class="num">{{ stats.awaiting_review }}</div>
+            <div class="sub">Not yet reviewed</div>
+        </a>
+    </div>
+
+    <div class="panel">
+
+        <div class="chips">
+            <a class="chip {% if no_filter %}active{% endif %}" href="{{ url_for('invigilator_dashboard') }}">All sessions</a>
+            <a class="chip {% if filters.risk == 'High' %}active{% endif %}" href="{{ url_for('invigilator_dashboard', risk='High') }}">High risk</a>
+            <a class="chip {% if filters.review == 'pending' %}active{% endif %}" href="{{ url_for('invigilator_dashboard', review='pending') }}">Awaiting review</a>
+            <a class="chip {% if filters.status == 'in_progress' %}active{% endif %}" href="{{ url_for('invigilator_dashboard', status='in_progress') }}">In progress</a>
+            <a class="chip {% if filters.review == 'reviewed' %}active{% endif %}" href="{{ url_for('invigilator_dashboard', review='reviewed') }}">Reviewed</a>
+        </div>
+
+        <form method="GET" class="toolbar">
+            <div class="filters">
+                <div class="search">
+                    <span>&#128269;</span>
+                    <input type="text" name="q" value="{{ filters.q }}" placeholder="Search candidate name or email">
+                </div>
+                <select name="risk">
+                    <option value="">All risk levels</option>
+                    {% for r in ['High', 'Medium', 'Low', 'Pending'] %}
+                        <option value="{{ r }}" {% if filters.risk == r %}selected{% endif %}>{{ r }}</option>
+                    {% endfor %}
+                </select>
+                <select name="status">
+                    <option value="">All statuses</option>
+                    <option value="in_progress" {% if filters.status == 'in_progress' %}selected{% endif %}>In progress</option>
+                    <option value="paused" {% if filters.status == 'paused' %}selected{% endif %}>Paused</option>
+                    <option value="submitted" {% if filters.status == 'submitted' %}selected{% endif %}>Submitted</option>
+                </select>
+                <select name="review">
+                    <option value="">Any review state</option>
+                    <option value="pending" {% if filters.review == 'pending' %}selected{% endif %}>Not reviewed</option>
+                    <option value="reviewed" {% if filters.review == 'reviewed' %}selected{% endif %}>Reviewed</option>
+                </select>
+                <button class="btn-x primary" type="submit">Apply filters</button>
+                <a class="btn-x ghost" href="{{ url_for('invigilator_dashboard') }}">Reset</a>
+            </div>
+        </form>
+
+        {% if sessions %}
+        <div class="table-scroll">
+        <table class="sessions">
+            <thead>
+                <tr>
+                    <th>Candidate</th>
+                    <th>Status</th>
+                    <th>Started</th>
+                    <th>Exam score</th>
+                    <th>Integrity</th>
+                    <th>Risk</th>
+                    <th>Alerts</th>
+                    <th>Review</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for s in sessions %}
+                {% set review_url = url_for('reviewer_session', candidate_id=s.candidate_id, session_id=s.session_id) %}
+                <tr class="{% if s.risk_level|lower == 'high' %}row-high{% endif %}" data-href="{{ review_url }}">
+                    <td>
+                        <div class="cand">
+                            {% if s.candidate_photo %}
+                                <img src="/{{ s.candidate_photo }}" alt="">
+                            {% else %}
+                                <span class="avatar">{{ (s.candidate_name or '?')[:1]|upper }}</span>
+                            {% endif %}
+                            <div>
+                                <div class="name">{{ s.candidate_name }}</div>
+                                <small>{{ s.candidate_email }}</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="nowrap">
+                        {% if s.status == 'submitted' %}<span class="tag t-submitted">Submitted</span>
+                        {% elif s.status == 'paused' %}<span class="tag t-paused">Paused</span>
+                        {% else %}<span class="tag t-progress">In progress</span>{% endif %}
+                    </td>
+                    <td class="nowrap">
+                        <div class="when">
+                            <b>{{ s.started_at[:10] }}</b>
+                            <span>{{ s.started_at[11:16] }}</span>
+                        </div>
+                    </td>
+                    <td class="score">
+                        {% if s.exam_score is not none and s.total_questions %}
+                            <b>{{ s.exam_score }}</b> <span class="muted">/ {{ s.total_questions }}</span>
+                        {% else %}<span class="muted">—</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if s.integrity_score is not none %}
+                            {% set isc = s.integrity_score|round(1) %}
+                            {% set level = 'ok' if isc >= 75 else ('mid' if isc >= 50 else 'bad') %}
+                            <div class="meter">
+                                <div class="bar"><i class="m-{{ level }}" data-w="{{ [[isc, 0]|max, 100]|min }}"></i></div>
+                                <b>{{ isc }}</b>
+                            </div>
+                        {% else %}<span class="muted">—</span>{% endif %}
+                    </td>
+                    <td class="nowrap"><span class="tag r-{{ s.risk_level|lower }}">{{ s.risk_level }}</span></td>
+                    <td class="nowrap">
+                        {% if s.open_alerts %}<span class="tag r-high">{{ s.open_alerts }} open</span>
+                        {% else %}<span class="tag r-pending plain">None</span>{% endif %}
+                    </td>
+                    <td class="nowrap">
+                        {% if s.review_decision %}<span class="tag plain">{{ decisions.get(s.review_decision, s.review_decision) }}</span>
+                        {% else %}<span class="tag r-pending plain">Pending</span>{% endif %}
+                    </td>
+                    <td class="nowrap" style="text-align:right;">
+                        <a class="btn-x primary small" href="{{ review_url }}">Review &rarr;</a>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+            <div class="empty-state">
+                <div class="big">&#128269;</div>
+                <p>No sessions match these filters.</p>
+                <a class="btn-x ghost small" href="{{ url_for('invigilator_dashboard') }}">Clear filters</a>
+            </div>
+        {% endif %}
+
+    </div>
+</div>
+
+<script>
+    // Integrity bar widths (keeps Jinja out of inline CSS)
+    document.querySelectorAll('.dash .meter .bar i[data-w]').forEach(function (el) {
+        requestAnimationFrame(function () { el.style.width = el.getAttribute('data-w') + '%'; });
+    });
+
+    // Click anywhere on a row to open the review page
+    document.querySelectorAll('.dash tr[data-href]').forEach(function (row) {
+        row.addEventListener('click', function (e) {
+            if (e.target.closest('a, button')) return;
+            window.location.href = row.getAttribute('data-href');
+        });
+    });
+</script>
+
+{% endblock %}

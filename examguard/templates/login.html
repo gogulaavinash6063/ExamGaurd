@@ -9,15 +9,60 @@
 
 {% block content %}
 
-    <div class="card">
+<style>
+    body { background: radial-gradient(1200px 500px at 50% -10%, #e4e7ff 0%, rgba(228, 231, 255, 0) 70%), #f3f5fa !important; }
+    main, .page-narrow, .page-wide { max-width: none !important; }
 
+    .auth-page {
+        --a-card: #ffffff; --a-border: #e3e8f2; --a-text: #1a2236; --a-muted: #6a7691;
+        --a-primary: #4f46e5; --a-primary-dark: #4338ca; --a-primary-soft: #eef0ff;
+        --a-good-soft: #e5f7ef; --a-danger-soft: #fdeaea;
+        display: flex; justify-content: center; padding: 28px 16px 48px; color: var(--a-text);
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    .auth-page * { box-sizing: border-box; font-family: inherit; }
+    .auth-card { width: 100%; max-width: 440px; background: var(--a-card); border: 1px solid var(--a-border); border-radius: 20px; padding: 34px 32px 30px; box-shadow: 0 10px 40px rgba(30, 40, 90, .10); }
+    @media (max-width: 480px) { .auth-card { padding: 26px 20px 24px; border-radius: 16px; } }
+
+    .auth-icon { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--a-primary-soft); color: var(--a-primary); font-size: 1.6rem; margin-bottom: 16px; }
+    .auth-card h1 { margin: 0 0 6px; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; color: var(--a-text); }
+    .auth-card .lead { margin: 0 0 22px; color: var(--a-muted); font-size: .93rem; line-height: 1.55; }
+
+    .auth-card .banner { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; font-size: .9rem; font-weight: 600; margin: 0 0 18px; line-height: 1.45; }
+    .auth-card .banner-error   { background: var(--a-danger-soft); color: #b01818; border: 1px solid #f5c2c2; }
+    .auth-card .banner-success { background: var(--a-good-soft);   color: #046c4a; border: 1px solid #b7ebd6; }
+    .auth-card .banner-error::before   { content: "\26A0"; }
+    .auth-card .banner-success::before { content: "\2714"; }
+
+    .auth-card .field { margin-bottom: 16px; }
+    .auth-card label { display: block; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--a-muted); margin: 0 0 7px; }
+    .auth-card input[type="email"], .auth-card input[type="password"] {
+        width: 100%; height: 46px; border: 1px solid var(--a-border); border-radius: 12px; padding: 0 14px;
+        font-size: .95rem; color: var(--a-text); background: #fff; margin: 0; transition: border-color .15s, box-shadow .15s;
+    }
+    .auth-card input:focus { outline: none; border-color: var(--a-primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, .16); }
+
+    .auth-card .btn-a { height: 46px; padding: 0 20px; border-radius: 12px; font-size: .95rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid transparent; text-decoration: none; transition: background .15s, transform .1s; }
+    .auth-card .btn-a:active { transform: scale(.98); }
+    .auth-card .btn-a.primary { background: var(--a-primary); color: #fff; }
+    .auth-card .btn-a.primary:hover { background: var(--a-primary-dark); }
+    .auth-card .btn-a.block { width: 100%; margin-top: 6px; }
+
+    .auth-foot { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--a-border); display: grid; gap: 8px; text-align: center; font-size: .88rem; color: var(--a-muted); }
+    .auth-foot p { margin: 0; }
+    .auth-card a.link { color: var(--a-primary); font-weight: 700; text-decoration: none; }
+    .auth-card a.link:hover { text-decoration: underline; }
+</style>
+
+<div class="auth-page">
+    <div class="auth-card">
+
+        <div class="auth-icon">&#127891;</div>
         <h1>Candidate sign in</h1>
-        <p class="subtitle">Enter your registered email and password to begin an exam session.</p>
+        <p class="lead">Enter your registered email and password to begin an exam session.</p>
 
         {% if registered %}
-            <div class="banner banner-success">
-                Registration complete. You can sign in now.
-            </div>
+            <div class="banner banner-success">Registration complete. You can sign in now.</div>
         {% endif %}
 
         {% if error %}
@@ -26,20 +71,26 @@
 
         <form method="POST">
 
-            <label>Email</label>
-            <input type="email" name="email" required autofocus>
+            <div class="field">
+                <label>Email</label>
+                <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required autofocus>
+            </div>
 
-            <label>Password</label>
-            <input type="password" name="password" required>
+            <div class="field">
+                <label>Password</label>
+                <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required>
+            </div>
 
-            <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+            <button type="submit" class="btn-a primary block">Sign in</button>
 
         </form>
 
-        <p class="helper-text">
-            No account yet? <a class="text-link" href="{{ url_for('register') }}">Register with your photo ID</a>.
-        </p>
+        <div class="auth-foot">
+            <p>No account yet? <a class="link" href="{{ url_for('register') }}">Register with your photo ID</a></p>
+            <p>Invigilator? <a class="link" href="{{ url_for('invigilator_login') }}">Sign in to the invigilator dashboard</a></p>
+        </div>
 
     </div>
+</div>
 
 {% endblock %}

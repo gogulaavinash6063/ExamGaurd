@@ -1,8 +1,10 @@
-import sqlite3
+import pymysql
 import uuid
 from datetime import datetime
 
-from flask import Flask, redirect, render_template, request, session, url_for
+from functools import wraps
+
+from flask import Flask, Response, redirect, render_template, request, session, url_for
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from database import init_db, get_db
@@ -19,8 +21,15 @@ from monitoring.alert_manager import create_alert, create_risk_alert
 from monitoring.ai_repor_manager import save_ai_report, get_ai_report
 
 import base64
-from monitoring.evidence_manager import save_evidence
-from monitoring.reviewer_manager import get_session_summary
+from monitoring.evidence_manager import save_evidence, get_evidence
+from monitoring.evidence_manager import verify_evidence as verify_evidence_record
+from monitoring.reviewer_manager import (
+    get_session_summary,
+    list_sessions_for_review,
+    save_review,
+    REVIEW_DECISIONS,
+)
+import exam_questions
 
 
 app = Flask(__name__)
@@ -30,10 +39,30 @@ init_db()
 
 
 # ------------------------------------------------
+# ACCESS CONTROL
+# ------------------------------------------------
+# Candidates and invigilators use separate session keys. Only a logged-in
+# invigilator may open review pages, evidence images or AI reports.
+def invigilator_required(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if "invigilator_id" not in session:
+            if request.path.startswith(("/invigilator/", "/reviewer/")) \
+                    and request.method == "GET" \
+                    and request.accept_mimetypes.accept_html:
+                return redirect(url_for("invigilator_login"))
+            return {"success": False, "message": "Invigilator login required"}, 401
+        return view(*args, **kwargs)
+    return wrapper
+
+
+# ------------------------------------------------
 # HOME
 # ------------------------------------------------
 @app.route("/")
 def home():
+    if "invigilator_id" in session:
+        return redirect(url_for("invigilator_dashboard"))
     if "candidate_id" in session:
         return redirect(url_for("dashboard"))
     return redirect(url_for("login"))
@@ -82,7 +111,7 @@ def register():
 
             return redirect(url_for("login", registered=1))
 
-        except sqlite3.IntegrityError:
+        except pymysql.err.IntegrityError:
             connection.rollback()
             return render_template(
                 "register.html",
@@ -147,6 +176,7 @@ def login():
             """, (email,)).fetchone()
 
             if candidate and check_password_hash(candidate["password"], password):
+                session.clear()
                 session["candidate_id"] = candidate["id"]
                 session["candidate_name"] = candidate["name"]
                 return redirect(url_for("dashboard"))
@@ -183,17 +213,43 @@ def dashboard():
             return redirect(url_for("login"))
 
         recent_sessions = connection.execute("""
-            SELECT session_id, status, started_at, submitted_at
+            SELECT session_id, status, started_at, submitted_at,
+                   score, total_questions
             FROM exam_sessions
             WHERE candidate_id = ?
             ORDER BY started_at DESC
-            LIMIT 5
+            LIMIT 10
         """, (candidate_id,)).fetchall()
+
+        recent_sessions = [dict(r) for r in recent_sessions]
+
+        submitted = [r for r in recent_sessions if r["status"] == "submitted"]
+        scored = [r for r in submitted if r["score"] is not None]
+
+        stats = {
+            "attempts": len(recent_sessions),
+            "completed": len(submitted),
+            "best": max(
+                (round(r["score"] * 100 / r["total_questions"])
+                 for r in scored if r["total_questions"]),
+                default=None
+            ),
+        }
+
+        open_session = next(
+            (r for r in recent_sessions if r["status"] in ("in_progress", "paused")),
+            None
+        )
 
         return render_template(
             "dashboard.html",
             candidate=candidate,
             recent_sessions=recent_sessions,
+            stats=stats,
+            open_session=open_session,
+            exam_title=exam_questions.EXAM_TITLE,
+            question_count=len(exam_questions.QUESTIONS),
+            duration_minutes=exam_questions.EXAM_DURATION_MINUTES,
         )
 
     finally:
@@ -233,9 +289,97 @@ def start_exam():
                 (candidate_id, exam_session_id, datetime.now().isoformat()))
             connection.commit()
         session["exam_session_id"] = exam_session_id
+
+        started = connection.execute(
+            "SELECT started_at FROM exam_sessions WHERE session_id = ?",
+            (exam_session_id,)
+        ).fetchone()["started_at"]
+
+        saved = connection.execute("""
+            SELECT question_no, selected_option, marked_for_review
+            FROM exam_answers WHERE session_id = ?
+        """, (exam_session_id,)).fetchall()
+
     finally:
         connection.close()
-    return render_template("exam.html", candidate_name=session.get("candidate_name"))
+
+    elapsed = (datetime.now() - datetime.fromisoformat(started)).total_seconds()
+    remaining = max(0, int(exam_questions.EXAM_DURATION_MINUTES * 60 - elapsed))
+
+    saved_answers = {
+        str(r["question_no"]): {
+            "selected": r["selected_option"],
+            "marked": bool(r["marked_for_review"]),
+        }
+        for r in saved
+    }
+
+    return render_template(
+        "exam.html",
+        candidate_name=session.get("candidate_name"),
+        exam_title=exam_questions.EXAM_TITLE,
+        questions=exam_questions.public_questions(),
+        saved_answers=saved_answers,
+        remaining_seconds=remaining,
+        duration_minutes=exam_questions.EXAM_DURATION_MINUTES,
+    )
+
+
+# ------------------------------------------------
+# SAVE ANSWER (called on every selection / mark-for-review change)
+# ------------------------------------------------
+def _store_answer(connection, candidate_id, exam_session_id, question_no, selected, marked):
+
+    if question_no not in {q["no"] for q in exam_questions.QUESTIONS}:
+        raise ValueError("Unknown question")
+
+    if selected not in (None, "A", "B", "C", "D"):
+        raise ValueError("Invalid option")
+
+    connection.execute("""
+        INSERT INTO exam_answers
+            (candidate_id, session_id, question_no,
+             selected_option, marked_for_review, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+            selected_option = VALUES(selected_option),
+            marked_for_review = VALUES(marked_for_review),
+            updated_at = VALUES(updated_at)
+    """, (
+        candidate_id, exam_session_id, question_no,
+        selected, 1 if marked else 0, datetime.now().isoformat()
+    ))
+
+
+@app.route("/save-answer", methods=["POST"])
+def save_answer():
+
+    if "candidate_id" not in session or "exam_session_id" not in session:
+        return {"success": False, "message": "No active exam session"}, 400
+
+    data = request.get_json(silent=True) or {}
+
+    connection = get_db()
+
+    try:
+        _store_answer(
+            connection,
+            session["candidate_id"],
+            session["exam_session_id"],
+            int(data.get("question_no", 0)),
+            data.get("selected"),
+            bool(data.get("marked")),
+        )
+        connection.commit()
+
+    except (ValueError, TypeError) as e:
+        connection.rollback()
+        return {"success": False, "message": str(e)}, 400
+
+    finally:
+        connection.close()
+
+    return {"success": True}
 
 
 # ------------------------------------------------
@@ -313,20 +457,46 @@ def submit_exam():
 
     submitted_at = datetime.now().isoformat()
 
+    payload = request.get_json(silent=True) or {}
+
 
     connection = get_db()
 
     try:
 
+        # Final sync of the answers held in the browser
+        for qno, item in (payload.get("answers") or {}).items():
+            try:
+                _store_answer(
+                    connection, candidate_id, exam_session_id,
+                    int(qno), (item or {}).get("selected"),
+                    bool((item or {}).get("marked"))
+                )
+            except (ValueError, TypeError):
+                continue
+
+        rows = connection.execute("""
+            SELECT question_no, selected_option
+            FROM exam_answers WHERE session_id = ?
+        """, (exam_session_id,)).fetchall()
+
+        exam_score, exam_total = exam_questions.grade(
+            {r["question_no"]: r["selected_option"] for r in rows}
+        )
+
         connection.execute("""
             UPDATE exam_sessions
             SET
                 status = 'submitted',
-                submitted_at = ?
+                submitted_at = ?,
+                score = ?,
+                total_questions = ?
             WHERE session_id = ?
             AND candidate_id = ?
         """, (
             submitted_at,
+            exam_score,
+            exam_total,
             exam_session_id,
             candidate_id
         ))
@@ -379,20 +549,26 @@ def submit_exam():
     # --------------------------------------------------
     # 5. Generate integrity report using AI agent
     # --------------------------------------------------
-    report = generate_real_integrity_report(
-        candidate_id,
-        exam_session_id
-    )
-    
-    save_report_result = save_ai_report(
-        candidate_id=candidate_id,
-        session_id=exam_session_id,
-        report=report
-    )
-    
-    print("AI-Generated Integrity Report:")
-    print(report)
-    print("Report saved in database with ID:", save_report_result.get("id"))
+    # The AI report needs an OpenAI key / network. If it fails, the exam
+    # must still be submitted; the invigilator simply sees "no AI report".
+    try:
+        report = generate_real_integrity_report(
+            candidate_id,
+            exam_session_id
+        )
+
+        save_report_result = save_ai_report(
+            candidate_id=candidate_id,
+            session_id=exam_session_id,
+            report=report
+        )
+
+        print("AI-Generated Integrity Report:")
+        print(report)
+        print("Report saved in database for session:", exam_session_id)
+
+    except Exception as e:
+        print("AI report skipped:", e)
 
 
     # --------------------------------------------------
@@ -412,6 +588,10 @@ def submit_exam():
     return {
         "success": True,
         "message": "Exam submitted successfully",
+
+        "exam_score": exam_score,
+
+        "exam_total": exam_total,
 
         "integrity_score":
             result["integrity_score"],
@@ -643,17 +823,28 @@ def upload_evidence():
         }, 500
 
 @app.route("/verify-evidence/<int:evidence_id>", methods=["GET"])
+@invigilator_required
 def verify_evidence(evidence_id):
-    
-    if "candidate_id" not in session:
-        return {"success": False, "message": "Candidate not logged in"}, 401
 
-    results = verify_evidence(evidence_id)
-    if results["message"]=="Evidence is invalid":
+    results = verify_evidence_record(evidence_id)
+
+    if results["message"] == "Evidence not found":
+        return {"success": False, "message": "Evidence not found"}, 404
+
+    if results["message"] == "Evidence is invalid":
         return {"success": False, "message": "Evidence is invalid"}, 400
-    return {"success": True, "message": "Evidence is valid", "evidence_id": results["evidence_id"], "stored_hash": results["stored_hash"], "calculated_hash": results["calculated_hash"]}, 200
+
+    return {
+        "success": True,
+        "message": "Evidence is valid",
+        "evidence_id": results["evidence_id"],
+        "stored_hash": results["stored_hash"],
+        "calculated_hash": results["calculated_hash"],
+    }, 200
+
 
 @app.route("/ai-report/<int:candidate_id>/<session_id>", methods=["GET"])
+@invigilator_required
 def ai_report(candidate_id, session_id):
 
     result = get_ai_report(
@@ -671,19 +862,70 @@ def ai_report(candidate_id, session_id):
         "success": True,
         "report": result
     }
-    
+
+
+# ------------------------------------------------
+# INVIGILATOR: login / dashboard / review
+# ------------------------------------------------
+@app.route("/invigilator/login", methods=["GET", "POST"])
+def invigilator_login():
+
+    if "invigilator_id" in session:
+        return redirect(url_for("invigilator_dashboard"))
+
+    if request.method == "POST":
+
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        connection = get_db()
+
+        try:
+            invigilator = connection.execute(
+                "SELECT * FROM invigilators WHERE email = ?", (email,)
+            ).fetchone()
+        finally:
+            connection.close()
+
+        if invigilator and check_password_hash(invigilator["password"], password):
+            session.clear()
+            session["invigilator_id"] = invigilator["id"]
+            session["invigilator_name"] = invigilator["name"]
+            return redirect(url_for("invigilator_dashboard"))
+
+        return render_template(
+            "invigilator_login.html",
+            error="Invalid invigilator email or password."
+        )
+
+    return render_template("invigilator_login.html")
+
+
+@app.route("/invigilator/dashboard")
+@invigilator_required
+def invigilator_dashboard():
+
+    search = request.args.get("q", "")
+    risk = request.args.get("risk", "")
+    status = request.args.get("status", "")
+    review = request.args.get("review", "")
+
+    sessions, stats = list_sessions_for_review(search, risk, status, review)
+
+    return render_template(
+        "invigilator_dashboard.html",
+        sessions=sessions,
+        stats=stats,
+        filters={"q": search, "risk": risk, "status": status, "review": review},
+        decisions=REVIEW_DECISIONS,
+        invigilator_name=session.get("invigilator_name"),
+    )
+
 
 @app.route("/reviewer/session/<int:candidate_id>/<session_id>")
+@app.route("/invigilator/review/<int:candidate_id>/<session_id>")
+@invigilator_required
 def reviewer_session(candidate_id, session_id):
-
-    # Require reviewer authentication.
-    # This assumes your reviewer login stores
-    # session["reviewer_id"].
-    if "reviewer_id" not in session:
-        return {
-            "success": False,
-            "message": "Reviewer login required"
-        }, 401
 
     summary = get_session_summary(
         candidate_id,
@@ -698,8 +940,53 @@ def reviewer_session(candidate_id, session_id):
 
     return render_template(
         "reviewer_session.html",
-        summary=summary
+        summary=summary,
+        decisions=REVIEW_DECISIONS,
+        invigilator_name=session.get("invigilator_name"),
+        saved=request.args.get("saved"),
     )
+
+
+@app.route("/invigilator/review/<int:candidate_id>/<session_id>/decision", methods=["POST"])
+@invigilator_required
+def submit_review(candidate_id, session_id):
+
+    try:
+        save_review(
+            session["invigilator_id"],
+            candidate_id,
+            session_id,
+            request.form.get("decision", ""),
+            request.form.get("notes", ""),
+        )
+    except ValueError as e:
+        return {"success": False, "message": str(e)}, 400
+
+    return redirect(url_for(
+        "reviewer_session",
+        candidate_id=candidate_id,
+        session_id=session_id,
+        saved=1
+    ))
+
+
+@app.route("/invigilator/evidence/<int:evidence_id>/image")
+@invigilator_required
+def evidence_image(evidence_id):
+
+    row = get_evidence(evidence_id)
+
+    if row is None:
+        return {"success": False, "message": "Evidence not found"}, 404
+
+    return Response(bytes(row["file_data"]), mimetype=row["mime_type"])
+
+
+@app.route("/invigilator/logout")
+def invigilator_logout():
+    session.clear()
+    return redirect(url_for("invigilator_login"))
+
 
 # ------------------------------------------------
 # RUN FLASK

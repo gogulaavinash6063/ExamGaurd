@@ -1,4 +1,3 @@
-import sqlite3
 from datetime import datetime, timedelta
 import uuid
 import os
@@ -90,7 +89,7 @@ def insert_exam_sessions(connection):
         )
 
         connection.execute("""
-            INSERT OR IGNORE INTO exam_sessions
+            INSERT IGNORE INTO exam_sessions
             (
                 candidate_id,
                 session_id,
@@ -546,7 +545,7 @@ def insert_integrity_scores(
         # ----------------------------------------------------
 
         connection.execute("""
-            INSERT OR REPLACE INTO integrity_scores
+            REPLACE INTO integrity_scores
             (
                 session_id,
                 candidate_id,
