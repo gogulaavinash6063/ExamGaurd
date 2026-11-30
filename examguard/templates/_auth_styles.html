@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Invigilator sign in — ExamGuard{% endblock %}
+{% block main_class %}page-narrow{% endblock %}
+
+{% block nav_links %}
+    <a href="{{ url_for('login') }}">Candidate sign in</a>
+{% endblock %}
+
+{% block content %}
+
+{% include "_auth_styles.html" %}
+
+<div class="auth-page">
+    <div class="auth-card">
+
+        <div class="auth-icon dark">&#128737;</div>
+        <span class="auth-eyebrow">Invigilator access</span>
+        <h1>Invigilator sign in</h1>
+        <p class="lead">Only authorised invigilators can review candidate sessions.</p>
+
+        {% if error %}
+            <div class="banner banner-error">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST">
+
+            <div class="field">
+                <label>Email</label>
+                <input type="email" name="email" placeholder="invigilator@example.com" autocomplete="email" required autofocus>
+            </div>
+
+            <div class="field">
+                <label>Password</label>
+                <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required>
+            </div>
+
+            <button type="submit" class="btn-a primary block">Sign in</button>
+
+        </form>
+
+        <div class="auth-foot">
+            <p>Are you a candidate? <a class="link" href="{{ url_for('login') }}">Go to candidate sign in</a></p>
+        </div>
+
+    </div>
+</div>
+
+{% endblock %}

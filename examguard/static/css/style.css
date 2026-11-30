@@ -357,3 +357,90 @@ td {
   gap: 16px;
   margin-bottom: 24px;
 }
+
+/* ==============================================================
+   Dashboards (candidate + invigilator)
+   ============================================================== */
+
+.page-wide { max-width: 1180px; margin: 0 auto; padding: 36px 24px 80px; }
+
+.navbar-links .nav-user { color: #8d97b3; font-size: 13px; }
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.stat {
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--signal);
+  border-radius: 4px;
+  padding: 16px 18px;
+}
+.stat .num { font-family: var(--serif); font-size: 32px; line-height: 1.1; }
+.stat .lbl { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--slate-soft); margin-top: 4px; }
+.stat.danger { border-top-color: var(--danger); }
+.stat.warn   { border-top-color: var(--warn); }
+.stat.good   { border-top-color: var(--confirm); }
+
+.card-flat { border-left: 1px solid var(--rule); }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+
+.info-list { margin: 0 0 20px; padding: 0; list-style: none; display: flex; gap: 22px; flex-wrap: wrap; color: var(--slate); font-size: 14px; }
+.info-list b { color: var(--ink); }
+
+.rules { margin: 0 0 22px; padding-left: 20px; color: var(--slate); font-size: 14px; }
+.rules li { margin-bottom: 4px; }
+
+.table-wrap { overflow-x: auto; }
+td.plain, th.plain { font-family: var(--sans); }
+table.data td { font-family: var(--sans); font-size: 14px; vertical-align: middle; }
+table.data tbody tr:hover { background: #faf9f5; }
+
+.pill {
+  display: inline-block; font-family: var(--sans); font-size: 12px; font-weight: 600;
+  padding: 2px 9px; border-radius: 10px; white-space: nowrap;
+}
+.pill-low     { background: #eaf3ee; color: var(--confirm); }
+.pill-medium  { background: #f8f0e2; color: var(--warn); }
+.pill-high    { background: #fbeaea; color: var(--danger); }
+.pill-pending { background: #eceef3; color: var(--slate); }
+.pill-neutral { background: #e8eef8; color: var(--signal-dark); }
+
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.filters input[type="text"] { width: 240px; }
+.filters select {
+  padding: 10px 10px; border: 1px solid var(--rule); border-radius: 3px;
+  background: var(--paper); font-family: var(--sans); font-size: 14px; color: var(--ink);
+}
+
+.cand-cell { display: flex; align-items: center; gap: 10px; }
+.cand-cell img, .cand-cell .ph {
+  width: 36px; height: 36px; border-radius: 4px; object-fit: cover;
+  border: 1px solid var(--rule); background: #e7e9ef; flex-shrink: 0;
+}
+.cand-cell small { display: block; color: var(--slate-soft); font-size: 12px; }
+
+.btn-sm { padding: 6px 14px; font-size: 13px; }
+
+.empty { text-align: center; padding: 34px 10px; color: var(--slate-soft); }
+
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+.kv .k { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--slate-soft); }
+.kv .v { font-size: 22px; font-family: var(--serif); }
+
+.evidence-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+.evidence-item { border: 1px solid var(--rule); border-radius: 4px; padding: 10px; font-size: 12px; }
+.evidence-item img { width: 100%; border-radius: 3px; display: block; margin-bottom: 8px; background: #000; }
+.hash { font-family: var(--mono); font-size: 11px; word-break: break-all; color: var(--slate); }
+
+.report-box { white-space: pre-wrap; line-height: 1.65; background: var(--paper); padding: 16px; border-radius: 4px; border: 1px solid var(--rule); }
+
+select.full, textarea.full {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 3px;
+  font-family: var(--sans); font-size: 15px; background: var(--paper); color: var(--ink);
+}
+textarea.full { min-height: 90px; resize: vertical; }

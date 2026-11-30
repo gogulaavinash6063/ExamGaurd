@@ -1,226 +1,512 @@
+{% extends "base.html" %}
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ExamGuard - Session Review</title>
+{% block title %}Session Review — ExamGuard{% endblock %}
+{% block main_class %}page-wide{% endblock %}
 
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 24px;
-            background: #f4f6f9;
-            color: #222;
-        }
+{% block nav_links %}
+    <a href="{{ url_for('invigilator_dashboard') }}">&larr; All sessions</a>
+    <span class="nav-user">Invigilator: {{ invigilator_name }}</span>
+    <a href="{{ url_for('invigilator_logout') }}">Log out</a>
+{% endblock %}
 
-        h1, h2 {
-            color: #243447;
-        }
+{% block content %}
 
-        .card {
-            background: white;
-            padding: 20px;
-            margin-bottom: 20px;
-            border-radius: 10px;
-            box-shadow: 0 2px 8px #00000010;
-            overflow-wrap: anywhere;
-        }
+<style>
+    /* Let this page use the full screen width */
+    main, .page-wide { max-width: none !important; }
+    body { overflow-x: clip; }
 
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 16px;
-        }
+    .rev {
+        --r-bg: #f3f5fa;
+        --r-card: #ffffff;
+        --r-border: #e3e8f2;
+        --r-text: #1a2236;
+        --r-muted: #6a7691;
+        --r-primary: #4f46e5;
+        --r-primary-dark: #4338ca;
+        --r-primary-soft: #eef0ff;
+        --r-good: #059669;
+        --r-good-soft: #e5f7ef;
+        --r-warn: #d97706;
+        --r-warn-soft: #fff3df;
+        --r-danger: #dc2626;
+        --r-danger-soft: #fdeaea;
+        --r-neutral-soft: #eceff5;
 
-        .value {
-            font-size: 24px;
-            font-weight: bold;
-        }
+        width: 100vw;
+        margin-left: calc(50% - 50vw);
+        padding: 8px 24px 40px;
+        box-sizing: border-box;
+        color: var(--r-text);
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    .rev h1, .rev h2, .rev h3 { font-family: inherit; color: var(--r-text); }
+    .rev * { box-sizing: border-box; }
+    .rev .mono { font-family: ui-monospace, Consolas, monospace; }
 
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
+    /* ---------- Flash ---------- */
+    .rev .flash {
+        display: flex; align-items: center; gap: 10px; margin-bottom: 18px;
+        background: var(--r-good-soft); color: #046c4a; border: 1px solid #b7ebd6;
+        padding: 12px 16px; border-radius: 12px; font-weight: 600;
+    }
 
-        th, td {
-            text-align: left;
-            padding: 10px;
-            border-bottom: 1px solid #ddd;
-            vertical-align: top;
-        }
+    /* ---------- 3-column layout ---------- */
+    .rev .layout {
+        display: grid; gap: 22px; align-items: start;
+        grid-template-columns: 300px minmax(0, 1fr) 340px;
+    }
+    .rev .col { display: grid; gap: 18px; min-width: 0; }
+    .rev .col.sticky { position: sticky; top: 14px; }
+    @media (max-width: 1250px) {
+        .rev .layout { grid-template-columns: 280px minmax(0, 1fr); }
+        .rev .col.right { grid-column: 1 / -1; }
+        .rev .col.sticky { position: static; }
+    }
+    @media (max-width: 820px) {
+        .rev { padding: 8px 14px 32px; }
+        .rev .layout { grid-template-columns: 1fr; }
+    }
 
-        .report {
-            white-space: pre-wrap;
-            line-height: 1.6;
-        }
+    /* ---------- Panels ---------- */
+    .rev .panel {
+        background: var(--r-card); border: 1px solid var(--r-border); border-radius: 16px;
+        box-shadow: 0 1px 3px rgba(20, 30, 60, .05); overflow: hidden;
+    }
+    .rev .panel-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 15px 20px; border-bottom: 1px solid var(--r-border); background: #fbfcfe;
+    }
+    .rev .panel-head h2 { margin: 0; font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .rev .ico {
+        width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+        background: var(--r-primary-soft); color: var(--r-primary); font-size: .92rem;
+    }
+    .rev .panel-body { padding: 18px 20px; }
+    .rev .count {
+        background: var(--r-neutral-soft); color: var(--r-muted); font-size: .75rem; font-weight: 700;
+        padding: 3px 10px; border-radius: 999px;
+    }
+    .rev .count.alert { background: var(--r-danger-soft); color: var(--r-danger); }
+    .rev .empty { color: var(--r-muted); font-size: .92rem; margin: 0; display: flex; align-items: center; gap: 8px; }
+    .rev .empty::before { content: "\2714"; color: var(--r-good); font-weight: 700; }
 
-        .muted {
-            color: #666;
-        }
+    /* ---------- Candidate (left) ---------- */
+    .rev .profile { text-align: center; padding: 26px 20px 22px; background: linear-gradient(180deg, #f4f5ff 0%, #ffffff 70%); }
+    .rev .profile .photo, .rev .profile .photo-ph {
+        width: 128px; height: 128px; border-radius: 50%; object-fit: cover; margin: 0 auto 14px; display: block;
+        border: 4px solid #fff; box-shadow: 0 0 0 2px var(--r-border), 0 6px 18px rgba(20, 30, 60, .12);
+    }
+    .rev .profile .photo-ph { display: grid; place-items: center; background: var(--r-primary-soft); color: var(--r-primary); font-size: 3rem; font-weight: 700; }
+    .rev .profile h1 { margin: 0 0 4px; font-size: 1.35rem; letter-spacing: -0.01em; }
+    .rev .profile .email { color: var(--r-muted); font-size: .88rem; word-break: break-all; margin-bottom: 14px; }
+    .rev .profile .tags { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 
-        @media (max-width: 600px) {
-            body {
-                padding: 12px;
-            }
+    .rev .info-list { display: grid; }
+    .rev .info-row { display: flex; justify-content: space-between; gap: 12px; padding: 13px 20px; border-bottom: 1px solid var(--r-border); font-size: .88rem; }
+    .rev .info-row:last-child { border-bottom: none; }
+    .rev .info-row .k { color: var(--r-muted); font-weight: 600; }
+    .rev .info-row .v { font-weight: 600; text-align: right; }
 
-            table {
-                font-size: 13px;
-            }
-        }
-    </style>
-</head>
+    .rev .ring-card { display: flex; flex-direction: column; align-items: center; padding: 22px 20px; gap: 12px; }
+    .rev .ring { position: relative; width: 140px; height: 140px; }
+    .rev .ring svg { transform: rotate(-90deg); }
+    .rev .ring .track { fill: none; stroke: var(--r-neutral-soft); stroke-width: 11; }
+    .rev .ring .arc { fill: none; stroke-width: 11; stroke-linecap: round; }
+    .rev .ring .arc.ok  { stroke: var(--r-good); }
+    .rev .ring .arc.mid { stroke: var(--r-warn); }
+    .rev .ring .arc.bad { stroke: var(--r-danger); }
+    .rev .ring .val { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-size: 2rem; font-weight: 800; line-height: 1; }
+    .rev .ring .val small { display: block; font-size: .66rem; font-weight: 700; color: var(--r-muted); text-transform: uppercase; letter-spacing: .07em; margin-top: 6px; }
+    .rev .ring-card .cap { font-size: .75rem; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; color: var(--r-muted); }
 
-<body>
+    /* ---------- Exam performance (middle) ---------- */
+    .rev .perf { display: grid; gap: 14px; grid-template-columns: 1.4fr 1fr 1fr 1fr; }
+    @media (max-width: 1500px) { .rev .perf { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 560px)  { .rev .perf { grid-template-columns: 1fr; } }
+    .rev .tile { background: #f8f9fc; border: 1px solid var(--r-border); border-radius: 14px; padding: 16px 18px; }
+    .rev .tile .k { font-size: .7rem; text-transform: uppercase; letter-spacing: .07em; color: var(--r-muted); font-weight: 700; margin-bottom: 8px; }
+    .rev .tile .v { font-size: 1.7rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+    .rev .tile .v small { font-size: .95rem; font-weight: 600; color: var(--r-muted); }
+    .rev .tile .sub { margin-top: 6px; font-size: .8rem; color: var(--r-muted); }
+    .rev .tile.big { background: var(--r-primary-soft); border-color: #dadfff; }
+    .rev .tile.big .v { font-size: 2.3rem; color: var(--r-primary-dark); }
+    .rev .pbar { height: 8px; border-radius: 99px; background: #fff; margin-top: 12px; overflow: hidden; border: 1px solid #dadfff; }
+    .rev .pbar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--r-primary); }
 
-    <h1>ExamGuard Reviewer Dashboard</h1>
+    /* ---------- Tables ---------- */
+    .rev .scroll { overflow-x: auto; }
+    .rev table.t { width: 100%; border-collapse: collapse; min-width: 560px; }
+    .rev table.t th {
+        text-align: left; padding: 11px 18px; background: #f8f9fc; white-space: nowrap;
+        font-size: .7rem; text-transform: uppercase; letter-spacing: .07em; color: var(--r-muted);
+        font-weight: 700; border-bottom: 1px solid var(--r-border);
+    }
+    .rev table.t td { padding: 12px 18px; border-bottom: 1px solid var(--r-border); font-size: .9rem; vertical-align: top; }
+    .rev table.t tr:last-child td { border-bottom: none; }
+    .rev table.t tbody tr:hover { background: #f8f9ff; }
+    .rev table.t td.nowrap { white-space: nowrap; }
+    .rev table.t td.type { font-weight: 600; }
 
-    <p>
-        <strong>Candidate ID:</strong>
-        {{ summary.candidate_id }}
-    </p>
+    /* ---------- Tags ---------- */
+    .rev .tag {
+        display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px;
+        border-radius: 999px; font-size: .76rem; font-weight: 600; white-space: nowrap;
+        background: var(--r-neutral-soft); color: var(--r-muted); text-transform: capitalize;
+    }
+    .rev .tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .rev .tag.s-high, .rev .tag.s-critical, .rev .tag.t-bad { background: var(--r-danger-soft); color: var(--r-danger); }
+    .rev .tag.s-medium, .rev .tag.t-warn { background: var(--r-warn-soft); color: var(--r-warn); }
+    .rev .tag.s-low, .rev .tag.t-good { background: var(--r-good-soft); color: var(--r-good); }
 
-    <p>
-        <strong>Session ID:</strong>
-        {{ summary.session_id }}
-    </p>
+    /* ---------- Activity ---------- */
+    .rev .kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+    .rev .kpi { background: #f8f9fc; border: 1px solid var(--r-border); border-radius: 12px; padding: 12px 14px; }
+    .rev .kpi .k { font-size: .7rem; text-transform: uppercase; letter-spacing: .07em; color: var(--r-muted); font-weight: 700; margin-bottom: 4px; }
+    .rev .kpi .v { font-size: 1.3rem; font-weight: 700; }
 
-    <div class="card">
-        <h2>Integrity Summary</h2>
+    /* ---------- Evidence ---------- */
+    .rev .ev-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+    .rev .ev { border: 1px solid var(--r-border); border-radius: 14px; overflow: hidden; background: #fff; transition: box-shadow .15s, transform .15s; }
+    .rev .ev:hover { box-shadow: 0 8px 20px rgba(20, 30, 60, .09); transform: translateY(-2px); }
+    .rev .ev a { display: block; background: #0f1524; }
+    .rev .ev img { display: block; width: 100%; height: 150px; object-fit: cover; }
+    .rev .ev .info { padding: 12px 14px 14px; font-size: .82rem; display: grid; gap: 7px; }
+    .rev .ev .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .rev .ev .when { color: var(--r-muted); }
+    .rev .ev .hash { font-family: ui-monospace, Consolas, monospace; font-size: .68rem; color: var(--r-muted); background: #f4f6fb; border-radius: 8px; padding: 6px 8px; word-break: break-all; }
 
-        <div class="grid">
-            <div>
-                <p class="muted">Integrity Score</p>
-                <div class="value">
-                    {{ summary.integrity_score.integrity_score }}
+    /* ---------- Buttons ---------- */
+    .rev .btn-x {
+        height: 36px; padding: 0 16px; border-radius: 10px; font-size: .85rem; font-weight: 600; font-family: inherit;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        cursor: pointer; border: 1px solid transparent; transition: background .15s, transform .1s;
+    }
+    .rev .btn-x:active { transform: scale(.97); }
+    .rev .btn-x:disabled { opacity: .75; cursor: default; }
+    .rev .btn-x.primary { background: var(--r-primary); color: #fff; }
+    .rev .btn-x.primary:hover { background: var(--r-primary-dark); }
+    .rev .btn-x.ghost { background: #fff; color: var(--r-text); border-color: var(--r-border); }
+    .rev .btn-x.ghost:hover { background: var(--r-neutral-soft); }
+    .rev .btn-x.ghost.ok { background: var(--r-good-soft); color: var(--r-good); border-color: #b7ebd6; }
+    .rev .btn-x.ghost.fail { background: var(--r-danger-soft); color: var(--r-danger); border-color: #f5c2c2; }
+    .rev .btn-x.block { width: 100%; height: 46px; font-size: .95rem; }
+
+    /* ---------- AI report ---------- */
+    .rev .gen { color: var(--r-muted); font-size: .82rem; margin: 0 0 10px; }
+    .rev .report {
+        background: #f8f9ff; border: 1px solid #dfe3ff; border-left: 4px solid var(--r-primary);
+        border-radius: 12px; padding: 16px 18px; white-space: pre-wrap; line-height: 1.65; font-size: .92rem;
+        max-height: 460px; overflow: auto;
+    }
+
+    /* ---------- Review form (right) ---------- */
+    .rev form label { display: block; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--r-muted); margin: 16px 0 6px; }
+    .rev form label:first-child { margin-top: 0; }
+    .rev form select, .rev form textarea {
+        width: 100%; border: 1px solid var(--r-border); border-radius: 10px; padding: 11px 12px;
+        font: inherit; font-size: .92rem; background: #fff; color: var(--r-text);
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .rev form textarea { min-height: 150px; resize: vertical; }
+    .rev form select:focus, .rev form textarea:focus { outline: none; border-color: var(--r-primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, .15); }
+    .rev .notice { margin-top: 14px; background: var(--r-warn-soft); border: 1px solid #f6dba8; color: #8a5200; border-radius: 10px; padding: 10px 12px; font-size: .78rem; line-height: 1.5; }
+    .rev .past { display: grid; gap: 10px; margin-bottom: 18px; }
+    .rev .past .item { border: 1px solid var(--r-border); border-radius: 12px; padding: 11px 13px; background: #f8f9fc; }
+    .rev .past .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .rev .past .by { color: var(--r-muted); font-size: .76rem; }
+    .rev .past .note { font-size: .86rem; margin: 0 0 4px; }
+</style>
+
+<div class="rev">
+
+    {% set h = summary.header %}
+    {% set sc = summary.integrity_score %}
+    {% set score = sc.integrity_score %}
+    {% set ipct = ([[score, 0]|max, 100]|min) if score is not none else 0 %}
+    {% set level = 'ok' if (score is not none and score >= 75) else ('mid' if (score is not none and score >= 50) else 'bad') %}
+    {% set has_exam = h.exam_score is not none and h.total_questions %}
+    {% set epct = ((h.exam_score / h.total_questions) * 100)|round(1) if has_exam else 0 %}
+
+    {% if saved %}
+        <div class="flash">&#10003; Review decision saved.</div>
+    {% endif %}
+
+    <div class="layout">
+
+        {# ================= LEFT: candidate info ================= #}
+        <div class="col sticky left">
+
+            <div class="panel">
+                <div class="profile">
+                    {% if h.candidate_photo %}
+                        <img class="photo" src="/{{ h.candidate_photo }}" alt="Candidate photo">
+                    {% else %}
+                        <span class="photo-ph">{{ (h.candidate_name or '?')[:1]|upper }}</span>
+                    {% endif %}
+                    <h1>{{ h.candidate_name }}</h1>
+                    <div class="email">{{ h.candidate_email }}</div>
+                    <div class="tags">
+                        <span class="tag {% if h.status == 'submitted' %}t-good{% elif h.status == 'paused' %}t-warn{% endif %}">{{ h.status.replace('_', ' ') }}</span>
+                        <span class="tag s-{{ sc.risk_level|lower }}">{{ sc.risk_level }} risk</span>
+                    </div>
+                </div>
+                <div class="info-list">
+                    <div class="info-row"><span class="k">Started</span><span class="v">{{ h.started_at[:19].replace('T', ' ') }}</span></div>
+                    <div class="info-row"><span class="k">Submitted</span><span class="v">{{ h.submitted_at[:19].replace('T', ' ') if h.submitted_at else '—' }}</span></div>
                 </div>
             </div>
 
-            <div>
-                <p class="muted">Risk Level</p>
-                <div class="value">
-                    {{ summary.integrity_score.risk_level }}
+            <div class="panel ring-card">
+                <span class="cap">Integrity score</span>
+                <div class="ring">
+                    <svg width="140" height="140" viewBox="0 0 140 140">
+                        <circle class="track" cx="70" cy="70" r="58"></circle>
+                        {% if score is not none %}
+                        <circle class="arc {{ level }}" cx="70" cy="70" r="58"
+                                stroke-dasharray="{{ (ipct * 3.644)|round(1) }} 364.4"></circle>
+                        {% endif %}
+                    </svg>
+                    <div class="val"><div>{% if score is not none %}{{ score|round(1) }}{% else %}—{% endif %}<small>out of 100</small></div></div>
+                </div>
+                <span class="tag s-{{ sc.risk_level|lower }}">{{ sc.risk_level }} risk</span>
+            </div>
+
+        </div>
+
+        {# ================= MIDDLE: exam performance ================= #}
+        <div class="col middle">
+
+            <div class="panel">
+                <div class="panel-head"><h2><span class="ico">&#127891;</span> Exam performance</h2></div>
+                <div class="panel-body">
+                    <div class="perf">
+                        <div class="tile big">
+                            <div class="k">Exam score</div>
+                            <div class="v">{% if has_exam %}{{ h.exam_score }} <small>/ {{ h.total_questions }}</small>{% else %}—{% endif %}</div>
+                            {% if has_exam %}
+                                <div class="pbar"><i data-w="{{ epct }}"></i></div>
+                                <div class="sub">{{ epct }}% correct</div>
+                            {% endif %}
+                        </div>
+                        <div class="tile">
+                            <div class="k">Event penalty</div>
+                            <div class="v">{% if sc.event_penalty is not none %}{{ sc.event_penalty|round(1) }}{% else %}—{% endif %}</div>
+                            <div class="sub">Deducted from integrity</div>
+                        </div>
+                        <div class="tile">
+                            <div class="k">Face presence</div>
+                            <div class="v">{% if sc.face_presence_ratio is not none %}{{ sc.face_presence_ratio|round(1) }}<small>%</small>{% else %}—{% endif %}</div>
+                            <div class="sub">Time face was visible</div>
+                        </div>
+                        <div class="tile">
+                            <div class="k">Status</div>
+                            <div class="v" style="font-size:1.25rem;text-transform:capitalize;">{{ h.status.replace('_', ' ') }}</div>
+                            <div class="sub">Session state</div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <div>
-                <p class="muted">Event Penalty</p>
-                <div class="value">
-                    {{ summary.integrity_score.event_penalty }}
+            <div class="panel">
+                <div class="panel-head">
+                    <h2><span class="ico">&#9873;</span> Rule-engine flags</h2>
+                    <span class="count {% if summary.flags %}alert{% endif %}">{{ summary.flags|length }}</span>
+                </div>
+                {% if summary.flags %}
+                <div class="scroll"><table class="t">
+                    <thead><tr><th>Rule</th><th>Reason</th><th>Severity</th><th>Time</th></tr></thead>
+                    <tbody>
+                    {% for f in summary.flags %}
+                        <tr>
+                            <td class="type">{{ f.event_type }}</td><td>{{ f.reason }}</td>
+                            <td><span class="tag s-{{ f.severity|lower }}">{{ f.severity }}</span></td>
+                            <td class="nowrap">{{ f.event_time[:19].replace('T', ' ') }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table></div>
+                {% else %}<div class="panel-body"><p class="empty">No rule thresholds were crossed.</p></div>{% endif %}
+            </div>
+
+            <div class="panel">
+                <div class="panel-head">
+                    <h2><span class="ico">&#128337;</span> Incident history</h2>
+                    <span class="count">{{ summary.incidents|length }}</span>
+                </div>
+                {% if summary.incidents %}
+                <div class="scroll"><table class="t">
+                    <thead><tr><th>Event</th><th>Description</th><th>Severity</th><th>Time</th></tr></thead>
+                    <tbody>
+                    {% for i in summary.incidents %}
+                        <tr>
+                            <td class="type">{{ i.event_type }}</td><td>{{ i.description }}</td>
+                            <td><span class="tag s-{{ i.severity|lower }}">{{ i.severity }}</span></td>
+                            <td class="nowrap">{{ i.event_time[:19].replace('T', ' ') }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table></div>
+                {% else %}<div class="panel-body"><p class="empty">No incidents recorded for this session.</p></div>{% endif %}
+            </div>
+
+            <div class="panel">
+                <div class="panel-head">
+                    <h2><span class="ico">&#128276;</span> Alerts</h2>
+                    <span class="count {% if summary.alerts %}alert{% endif %}">{{ summary.alerts|length }}</span>
+                </div>
+                {% if summary.alerts %}
+                <div class="scroll"><table class="t">
+                    <thead><tr><th>Type</th><th>Message</th><th>Severity</th><th>Status</th><th>Created</th></tr></thead>
+                    <tbody>
+                    {% for a in summary.alerts %}
+                        <tr>
+                            <td class="type">{{ a.alert_type }}</td><td>{{ a.message }}</td>
+                            <td><span class="tag s-{{ a.severity|lower }}">{{ a.severity }}</span></td>
+                            <td><span class="tag">{{ a.status }}</span></td>
+                            <td class="nowrap">{{ a.created_at[:19].replace('T', ' ') }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table></div>
+                {% else %}<div class="panel-body"><p class="empty">No alerts recorded for this session.</p></div>{% endif %}
+            </div>
+
+            <div class="panel">
+                <div class="panel-head"><h2><span class="ico">&#128065;</span> Activity &amp; face presence</h2></div>
+                <div class="panel-body">
+                    {% if summary.activity %}
+                    <div class="kpis">
+                        {% for a in summary.activity %}
+                            <div class="kpi"><div class="k">{{ a.event_type.replace('_', ' ') }}</div><div class="v">{{ a.total }}</div></div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                        <p class="empty">No browser activity recorded.</p>
+                    {% endif %}
+                </div>
+                {% if summary.face_events %}
+                <div class="scroll" style="border-top:1px solid var(--r-border);"><table class="t">
+                    <thead><tr><th>Face event</th><th>From</th><th>To</th><th>Duration</th></tr></thead>
+                    <tbody>
+                    {% for f in summary.face_events %}
+                        <tr>
+                            <td class="type" style="text-transform:capitalize;">{{ f.event_type.replace('_', ' ') }}</td>
+                            <td class="mono">{{ f.started_at[11:19] }}</td>
+                            <td class="mono">{{ f.ended_at[11:19] if f.ended_at else 'ongoing' }}</td>
+                            <td>{% if f.duration_seconds is not none %}{{ f.duration_seconds|round(1) }} s{% else %}—{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table></div>
+                {% endif %}
+            </div>
+
+            <div class="panel">
+                <div class="panel-head">
+                    <h2><span class="ico">&#128247;</span> Evidence</h2>
+                    <span class="count">{{ summary.evidence|length }}</span>
+                </div>
+                <div class="panel-body">
+                {% if summary.evidence %}
+                    <div class="ev-grid">
+                        {% for item in summary.evidence %}
+                        <div class="ev">
+                            <a href="{{ url_for('evidence_image', evidence_id=item.id) }}" target="_blank">
+                                <img src="{{ url_for('evidence_image', evidence_id=item.id) }}" alt="Evidence {{ item.id }}">
+                            </a>
+                            <div class="info">
+                                <div class="top"><b>#{{ item.id }}</b><span class="tag">{{ item.evidence_type }}</span></div>
+                                <div class="when">{{ item.created_at[:19].replace('T', ' ') }}</div>
+                                <div class="hash">{{ item.sha256_hash }}</div>
+                                <button class="btn-x ghost" onclick="verifyEvidence({{ item.id }}, this)">Verify integrity</button>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}<p class="empty">No evidence records found.</p>{% endif %}
                 </div>
             </div>
 
-            <div>
-                <p class="muted">Face Presence</p>
-                <div class="value">
-                    {{ summary.integrity_score.face_presence_ratio }}%
+            <div class="panel">
+                <div class="panel-head"><h2><span class="ico">&#10024;</span> AI integrity report</h2></div>
+                <div class="panel-body">
+                {% if summary.ai_report %}
+                    <p class="gen">Generated {{ summary.ai_report.created_at[:19].replace('T', ' ') }}</p>
+                    <div class="report">{{ summary.ai_report.report }}</div>
+                {% else %}
+                    <p class="empty">No AI report is available for this session.</p>
+                {% endif %}
+                </div>
+            </div>
+
+        </div>
+
+        {# ================= RIGHT: your review ================= #}
+        <div class="col sticky right">
+            <div class="panel">
+                <div class="panel-head"><h2><span class="ico">&#9998;</span> Your review</h2></div>
+                <div class="panel-body">
+
+                    {% if summary.reviews %}
+                    <div class="past">
+                        {% for r in summary.reviews %}
+                        <div class="item">
+                            <div class="row">
+                                <span class="tag">{{ decisions.get(r.decision, r.decision) }}</span>
+                                <span class="by">{{ r.reviewed_at[:16].replace('T', ' ') }}</span>
+                            </div>
+                            <p class="note">{{ r.notes or '—' }}</p>
+                            <div class="by">by {{ r.invigilator }}</div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <form method="POST"
+                          action="{{ url_for('submit_review', candidate_id=summary.candidate_id, session_id=summary.session_id) }}">
+                        <label>Decision</label>
+                        <select class="full" name="decision" required>
+                            {% for key, label in decisions.items() %}
+                                <option value="{{ key }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        <label>Notes</label>
+                        <textarea class="full" name="notes" placeholder="Reasoning, observations, next steps…"></textarea>
+                        <button class="btn-x primary block" style="margin-top:16px;" type="submit">Save review</button>
+                        <div class="notice">
+                            Recorded events and risk classifications do not independently establish misconduct.
+                            Saving a review marks this session's open alerts as reviewed.
+                        </div>
+                    </form>
                 </div>
             </div>
         </div>
+
     </div>
+</div>
 
-    <div class="card">
-        <h2>Incident History</h2>
+<script>
+    // Exam score bar width (keeps Jinja out of inline CSS)
+    document.querySelectorAll('.rev .pbar i[data-w]').forEach(function (el) {
+        el.style.width = el.getAttribute('data-w') + '%';
+    });
 
-        {% if summary.incidents %}
-        <table>
-            <tr>
-                <th>Event</th>
-                <th>Description</th>
-                <th>Severity</th>
-                <th>Time</th>
-            </tr>
+    function verifyEvidence(id, btn) {
+        btn.disabled = true;
+        btn.textContent = "Verifying…";
+        fetch("/verify-evidence/" + id)
+            .then(r => r.json())
+            .then(d => {
+                btn.textContent = d.success ? "✓ Hash verified" : "✗ " + d.message;
+                btn.classList.add(d.success ? "ok" : "fail");
+            })
+            .catch(() => {
+                btn.textContent = "Verification failed";
+                btn.classList.add("fail");
+                btn.disabled = false;
+            });
+    }
+</script>
 
-            {% for incident in summary.incidents %}
-            <tr>
-                <td>{{ incident.event_type }}</td>
-                <td>{{ incident.description }}</td>
-                <td>{{ incident.severity }}</td>
-                <td>{{ incident.event_time }}</td>
-            </tr>
-            {% endfor %}
-        </table>
-        {% else %}
-        <p>No incidents recorded for this session.</p>
-        {% endif %}
-    </div>
-
-    <div class="card">
-        <h2>Alerts</h2>
-
-        {% if summary.alerts %}
-        <table>
-            <tr>
-                <th>Type</th>
-                <th>Message</th>
-                <th>Severity</th>
-                <th>Status</th>
-                <th>Created</th>
-            </tr>
-
-            {% for alert in summary.alerts %}
-            <tr>
-                <td>{{ alert.alert_type }}</td>
-                <td>{{ alert.message }}</td>
-                <td>{{ alert.severity }}</td>
-                <td>{{ alert.status }}</td>
-                <td>{{ alert.created_at }}</td>
-            </tr>
-            {% endfor %}
-        </table>
-        {% else %}
-        <p>No alerts recorded for this session.</p>
-        {% endif %}
-    </div>
-
-    <div class="card">
-        <h2>Evidence Records</h2>
-
-        {% if summary.evidence %}
-        <table>
-            <tr>
-                <th>Evidence ID</th>
-                <th>Type</th>
-                <th>Filename</th>
-                <th>SHA-256</th>
-                <th>Created</th>
-            </tr>
-
-            {% for item in summary.evidence %}
-            <tr>
-                <td>{{ item.id }}</td>
-                <td>{{ item.evidence_type }}</td>
-                <td>{{ item.filename }}</td>
-                <td>{{ item.sha256_hash }}</td>
-                <td>{{ item.created_at }}</td>
-            </tr>
-            {% endfor %}
-        </table>
-        {% else %}
-        <p>No evidence records found.</p>
-        {% endif %}
-    </div>
-
-    <div class="card">
-        <h2>AI Integrity Report</h2>
-
-        {% if summary.ai_report %}
-        <p class="muted">
-            Generated:
-            {{ summary.ai_report.created_at }}
-        </p>
-
-        <div class="report">{{ summary.ai_report.report }}</div>
-        {% else %}
-        <p>No AI report is available for this session.</p>
-        {% endif %}
-    </div>
-
-    <p class="muted">
-        This dashboard supports human review. Recorded events and
-        risk classifications do not independently establish misconduct.
-    </p>
-
-</body>
-</html>
+{% endblock %}

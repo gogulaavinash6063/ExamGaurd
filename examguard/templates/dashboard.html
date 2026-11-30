@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 
 {% block title %}Dashboard — ExamGuard{% endblock %}
+{% block main_class %}page-wide{% endblock %}
 
 {% block nav_links %}
+    <span class="nav-user">{{ candidate['name'] }}</span>
     <a href="{{ url_for('logout') }}">Log out</a>
 {% endblock %}
 
 {% block content %}
 
-    <div class="card">
-
-        <div class="identity-row">
+    <div class="card" style="margin-bottom:24px;">
+        <div class="identity-row" style="margin-bottom:0;">
             {% if candidate['photo'] %}
                 <img class="candidate-avatar" src="/{{ candidate['photo'] }}" alt="Candidate photo">
             {% endif %}
@@ -19,15 +20,49 @@
                 <p class="subtitle" style="margin:0;">{{ candidate['email'] }}</p>
             </div>
         </div>
+    </div>
 
-        <p style="color:var(--slate);">
-            When you're ready, start your examination. Your camera and browser activity
-            will be monitored for the duration of the session, as outlined in your
-            exam instructions.
-        </p>
+    <div class="stat-grid">
+        <div class="stat">
+            <div class="num">{{ stats.attempts }}</div>
+            <div class="lbl">Exam attempts</div>
+        </div>
+        <div class="stat good">
+            <div class="num">{{ stats.completed }}</div>
+            <div class="lbl">Completed</div>
+        </div>
+        <div class="stat warn">
+            <div class="num">{% if stats.best is not none %}{{ stats.best }}%{% else %}—{% endif %}</div>
+            <div class="lbl">Best score</div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px;">
+
+        <div class="card-head">
+            <h2 style="margin:0;">{{ exam_title }}</h2>
+            {% if open_session %}
+                <span class="badge badge-progress">Session {{ open_session.status.replace('_', ' ') }}</span>
+            {% endif %}
+        </div>
+
+        <ul class="info-list">
+            <li><b>{{ question_count }}</b> multiple-choice questions</li>
+            <li><b>{{ duration_minutes }}</b> minutes</li>
+            <li><b>1</b> mark each, no negative marking</li>
+        </ul>
+
+        <ul class="rules">
+            <li>Keep this tab focused and stay inside the camera frame for the whole exam.</li>
+            <li>Allow camera access and screen sharing when your browser asks.</li>
+            <li>Tab switching, copy / paste and right-click are recorded for the invigilator.</li>
+            <li>You can mark questions for review and change answers until you submit.</li>
+        </ul>
 
         <form method="POST" action="{{ url_for('start_exam') }}">
-            <button type="submit" class="btn btn-primary">Start examination</button>
+            <button type="submit" class="btn btn-primary">
+                {% if open_session %}Resume examination{% else %}Start examination{% endif %}
+            </button>
         </form>
 
     </div>
@@ -37,13 +72,15 @@
         <h2>Your recent sessions</h2>
 
         {% if recent_sessions %}
-            <table>
+            <div class="table-wrap">
+            <table class="data">
                 <thead>
                     <tr>
                         <th>Session</th>
                         <th>Status</th>
                         <th>Started</th>
                         <th>Submitted</th>
+                        <th>Score</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -59,14 +96,21 @@
                                 <span class="badge badge-progress">in progress</span>
                             {% endif %}
                         </td>
-                        <td>{{ s['started_at'][:19] }}</td>
-                        <td>{{ s['submitted_at'][:19] if s['submitted_at'] else '—' }}</td>
+                        <td>{{ s['started_at'][:19].replace('T', ' ') }}</td>
+                        <td>{{ s['submitted_at'][:19].replace('T', ' ') if s['submitted_at'] else '—' }}</td>
+                        <td>
+                            {% if s['score'] is not none and s['total_questions'] %}
+                                <b>{{ s['score'] }} / {{ s['total_questions'] }}</b>
+                                ({{ (s['score'] * 100 / s['total_questions'])|round|int }}%)
+                            {% else %}—{% endif %}
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
         {% else %}
-            <p class="helper-text">No exam sessions yet.</p>
+            <p class="helper-text">No exam sessions yet. Start your first examination above.</p>
         {% endif %}
 
     </div>

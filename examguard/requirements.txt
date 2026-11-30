@@ -1,5 +1,7 @@
 Flask>=3.0
 Werkzeug>=3.0
+PyMySQL>=1.1
+cryptography>=42.0
 opencv-python>=4.9
 numpy>=1.26
 Faker>=24.0
@@ -10,5 +12,6 @@ scikit-learn
 langchain
 langchain-core
 langchain-openai
+python-dotenv
 langdetect
 streamlit

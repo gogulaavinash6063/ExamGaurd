@@ -3,112 +3,422 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Examination — ExamGuard</title>
+    <title>{{ exam_title }} — ExamGuard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <style>
-        #camera {
-            width: 100%;
-            max-width: 360px;
+        body { background: #eef0f4; }
+
+        /* ---------- top bar ---------- */
+        .exam-bar {
+            background: var(--ink);
+            color: #fff;
+            padding: 12px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            border-bottom: 3px solid var(--signal);
+            position: sticky; top: 0; z-index: 20;
+        }
+        .exam-bar .title { font-family: var(--serif); font-size: 18px; }
+        .exam-bar .meta  { font-size: 13px; color: #b8c0d4; }
+        .exam-bar .right { display: flex; align-items: center; gap: 18px; }
+        .timer {
+            font-family: var(--mono);
+            font-size: 22px;
+            font-weight: 700;
+            background: #1c2333;
+            border: 1px solid #33405e;
+            padding: 6px 14px;
             border-radius: 4px;
-            background: #000;
-            display: block;
-            margin-top: 10px;
+            letter-spacing: 1px;
         }
-        #canvas { display: none; }
-        .monitor-grid {
+        .timer small { font-size: 11px; color: #8d97b3; font-weight: 400; margin-right: 8px; letter-spacing: 0; }
+        .timer.low { background: #5b1f1f; border-color: #a83a3a; color: #ffd6d6; animation: pulse 1s infinite; }
+        @keyframes pulse { 50% { opacity: .65; } }
+
+        /* ---------- layout ---------- */
+        .exam-layout {
+            max-width: 1240px;
+            margin: 22px auto 60px;
+            padding: 0 20px;
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 24px;
+            grid-template-columns: minmax(0, 1fr) 320px;
+            gap: 22px;
+            user-select: none;
+            -webkit-user-select: none;
         }
-        @media (max-width: 720px) {
-            .monitor-grid { grid-template-columns: 1fr; }
+        @media (max-width: 980px) { .exam-layout { grid-template-columns: 1fr; } }
+
+        .panel {
+            background: #fff;
+            border: 1px solid var(--rule);
+            border-radius: 4px;
         }
-        .option {
-            display: block;
-            padding: 10px 0;
-            font-size: 15px;
+        .panel + .panel { margin-top: 18px; }
+        .panel-head {
+            padding: 12px 18px;
+            border-bottom: 1px solid var(--rule);
+            background: #f7f8fb;
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 13px; color: var(--slate);
         }
+        .panel-head strong { color: var(--ink); font-size: 15px; }
+        .panel-body { padding: 22px 24px; }
+
+        /* ---------- question ---------- */
+        .q-text { font-size: 18px; line-height: 1.55; margin: 0 0 14px; color: var(--ink); }
+        .q-code {
+            background: #1c2333; color: #d7e3ff;
+            font-family: var(--mono); font-size: 14px;
+            padding: 14px 16px; border-radius: 4px; margin: 0 0 18px;
+            white-space: pre; overflow-x: auto;
+        }
+        .opt {
+            display: flex; align-items: center; gap: 14px;
+            padding: 13px 16px; margin-bottom: 10px;
+            border: 1.5px solid var(--rule); border-radius: 6px;
+            cursor: pointer; background: #fff; font-size: 16px;
+            transition: border-color .12s, background .12s;
+        }
+        .opt:hover { border-color: var(--signal); background: #f4f8fe; }
+        .opt .letter {
+            width: 30px; height: 30px; border-radius: 50%;
+            border: 1.5px solid var(--slate-soft); color: var(--slate);
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 13px; flex-shrink: 0;
+        }
+        .opt.selected { border-color: var(--signal); background: #e8f0fb; }
+        .opt.selected .letter { background: var(--signal); border-color: var(--signal); color: #fff; }
+
+        .q-actions {
+            display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between;
+            padding: 16px 24px; border-top: 1px solid var(--rule); background: #f7f8fb;
+        }
+        .btn-review { background: #6f4fb0; color: #fff; }
+        .btn-review:hover { background: #5a3f94; }
+        .btn-green { background: var(--confirm); color: #fff; }
+        .btn-green:hover { background: #2f6249; }
+
+        /* ---------- palette ---------- */
+        .palette { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 16px 18px; }
+        .pal {
+            height: 40px; border-radius: 4px; font-weight: 700; font-size: 14px;
+            border: 1.5px solid var(--rule); background: #e7e9ef; color: var(--slate);
+            cursor: pointer; position: relative; font-family: var(--sans);
+        }
+        .pal.current { outline: 3px solid var(--signal); outline-offset: 1px; }
+        .pal.notanswered { background: #fbe3e3; border-color: #e3a5a5; color: var(--danger); }
+        .pal.answered { background: var(--confirm); border-color: var(--confirm); color: #fff; }
+        .pal.marked { background: #6f4fb0; border-color: #6f4fb0; color: #fff; border-radius: 20px; }
+        .pal.marked.answered::after {
+            content: ""; position: absolute; right: 3px; bottom: 3px;
+            width: 8px; height: 8px; background: #7fe0a6; border-radius: 50%;
+        }
+        .legend { padding: 0 18px 16px; font-size: 12px; color: var(--slate); display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+        .legend span.sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; background: #e7e9ef; border: 1px solid var(--rule); }
+        .sw.a { background: var(--confirm) !important; border-color: var(--confirm) !important; }
+        .sw.n { background: #fbe3e3 !important; border-color: #e3a5a5 !important; }
+        .sw.m { background: #6f4fb0 !important; border-color: #6f4fb0 !important; border-radius: 8px !important; }
+
+        /* ---------- monitoring ---------- */
+        #camera { width: 100%; border-radius: 4px; background: #000; display: block; }
+        .mon { padding: 14px 18px 18px; }
+        .mon .status-line { padding: 3px 0; font-size: 13px; }
+        .mon .status-label { min-width: 110px; }
+        #canvas { display: none; }
+
+        /* ---------- overlays ---------- */
+        .overlay {
+            position: fixed; inset: 0; background: rgba(18,22,31,.72);
+            display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px;
+        }
+        .overlay.show { display: flex; }
+        .modal { background: #fff; border-radius: 6px; max-width: 460px; width: 100%; padding: 28px; }
+        .modal h2 { margin-bottom: 10px; }
+        .sum-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 16px 0 22px; }
+        .sum-cell { background: #f4f5f9; border-radius: 4px; padding: 10px 12px; font-size: 13px; color: var(--slate); }
+        .sum-cell b { display: block; font-size: 22px; color: var(--ink); }
+        .big-score { font-size: 44px; font-family: var(--serif); margin: 6px 0; }
+        .exam-blocked { filter: blur(8px); pointer-events: none; }
     </style>
 </head>
 <body>
 
-    <header class="navbar">
-        <div class="navbar-brand"><span class="logo-dot"></span> ExamGuard</div>
-        <div class="navbar-links">
+    <header class="exam-bar">
+        <div>
+            <div class="title"><span class="logo-dot"></span> {{ exam_title }}</div>
+            <div class="meta">
+                {% if candidate_name %}Candidate: <strong>{{ candidate_name }}</strong> · {% endif %}
+                {{ questions|length }} questions · {{ duration_minutes }} minutes
+            </div>
+        </div>
+        <div class="right">
             <span id="session-badge" class="badge badge-progress">in progress</span>
+            <div class="timer" id="timer"><small>TIME LEFT</small><span id="timer-text">--:--</span></div>
         </div>
     </header>
 
-    <main class="page">
+    <div class="exam-layout" id="examLayout">
 
-        <div class="card" style="margin-bottom:24px;">
-            <h1>Examination in progress</h1>
-            <p class="subtitle">
-                {% if candidate_name %}Candidate: {{ candidate_name }} — {% endif %}
-                keep this tab focused and your face within the camera frame.
+        <!-- ================= QUESTION AREA ================= -->
+        <section>
+            <div class="panel">
+                <div class="panel-head">
+                    <strong id="q-title">Question 1 of {{ questions|length }}</strong>
+                    <span><span id="q-section"></span> · +1 mark, no negative marking</span>
+                </div>
+                <div class="panel-body">
+                    <p class="q-text" id="q-text"></p>
+                    <pre class="q-code" id="q-code" style="display:none;"></pre>
+                    <div id="q-options"></div>
+                </div>
+                <div class="q-actions">
+                    <div class="btn-row">
+                        <button class="btn btn-review" id="markBtn">Mark for review &amp; Next</button>
+                        <button class="btn btn-secondary" id="clearBtn">Clear response</button>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn btn-secondary" id="prevBtn">&larr; Previous</button>
+                        <button class="btn btn-green" id="nextBtn">Save &amp; Next &rarr;</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= SIDEBAR ================= -->
+        <aside>
+
+            <div class="panel">
+                <div class="panel-head"><strong>Live proctoring</strong></div>
+                <div class="mon">
+                    <video id="camera" autoplay playsinline muted></video>
+                    <canvas id="canvas"></canvas>
+                    <video id="screenVideo" autoplay muted style="display:none;"></video>
+
+                    <div class="status-line" style="margin-top:10px;">
+                        <span id="camera-dot" class="status-dot dot-neutral"></span>
+                        <span class="status-label">Camera</span>
+                        <span id="camera-status" class="status-value">Starting…</span>
+                    </div>
+                    <div class="status-line">
+                        <span id="face-dot" class="status-dot dot-neutral"></span>
+                        <span class="status-label">Face presence</span>
+                        <span id="face-status" class="status-value">Waiting…</span>
+                    </div>
+                    <div class="status-line">
+                        <span id="browser-dot" class="status-dot dot-good"></span>
+                        <span class="status-label">Browser activity</span>
+                        <span id="browser-status" class="status-value">Active</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-head"><strong>Question palette</strong><span id="pal-count"></span></div>
+                <div class="palette" id="palette"></div>
+                <div class="legend">
+                    <div><span class="sw a"></span>Answered</div>
+                    <div><span class="sw n"></span>Not answered</div>
+                    <div><span class="sw"></span>Not visited</div>
+                    <div><span class="sw m"></span>Marked for review</div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-body" style="padding:16px 18px;">
+                    <div class="btn-row">
+                        <button id="pauseBtn" class="btn btn-secondary" style="flex:1;">Pause exam</button>
+                        <button id="resumeBtn" class="btn btn-secondary" style="flex:1;display:none;">Resume exam</button>
+                        <button id="submitBtn" class="btn btn-danger" style="flex:1;">Submit exam</button>
+                    </div>
+                </div>
+            </div>
+
+        </aside>
+    </div>
+
+    <!-- paused overlay -->
+    <div class="overlay" id="pausedOverlay">
+        <div class="modal">
+            <h2>Exam paused</h2>
+            <p class="subtitle" style="margin-bottom:18px;">
+                Questions are hidden while paused. The exam timer keeps running.
             </p>
+            <button class="btn btn-primary" id="resumeBtn2">Resume exam</button>
+        </div>
+    </div>
 
+    <!-- submit confirmation -->
+    <div class="overlay" id="submitOverlay">
+        <div class="modal">
+            <h2>Submit your exam?</h2>
+            <p class="subtitle" style="margin-bottom:0;">You cannot change answers after submitting.</p>
+            <div class="sum-grid">
+                <div class="sum-cell"><b id="s-answered">0</b>Answered</div>
+                <div class="sum-cell"><b id="s-unanswered">0</b>Not answered</div>
+                <div class="sum-cell"><b id="s-marked">0</b>Marked for review</div>
+                <div class="sum-cell"><b>{{ questions|length }}</b>Total questions</div>
+            </div>
             <div class="btn-row">
-                <button id="pauseBtn" class="btn btn-secondary">Pause exam</button>
-                <button id="resumeBtn" class="btn btn-secondary" style="display:none;">Resume exam</button>
-                <button id="submitBtn" class="btn btn-danger">Submit exam</button>
+                <button class="btn btn-secondary" id="cancelSubmit">Go back</button>
+                <button class="btn btn-danger" id="confirmSubmit">Yes, submit</button>
             </div>
         </div>
+    </div>
 
-        <div class="monitor-grid">
-
-            <div class="card">
-                <h3>Monitoring status</h3>
-
-                <div class="status-line">
-                    <span id="camera-dot" class="status-dot dot-neutral"></span>
-                    <span class="status-label">Camera</span>
-                    <span id="camera-status" class="status-value">Starting…</span>
-                </div>
-
-                <div class="status-line">
-                    <span id="face-dot" class="status-dot dot-neutral"></span>
-                    <span class="status-label">Face presence</span>
-                    <span id="face-status" class="status-value">Waiting…</span>
-                </div>
-
-                <div class="status-line">
-                    <span id="browser-dot" class="status-dot dot-good"></span>
-                    <span class="status-label">Browser activity</span>
-                    <span id="browser-status" class="status-value">Active</span>
-                </div>
-
-                <video id="camera" autoplay playsinline></video>
-                <canvas id="canvas"></canvas>
-                <video id="screenVideo" autoplay muted style="display: none;"></video>
-            </div>
-
-            <div class="card">
-                <h3>Question 1</h3>
-                <p>What is the output of the following Python code?</p>
-                <pre style="background:var(--paper);padding:12px;border-radius:3px;">x = 10
-print(x + 5)</pre>
-
-                <label class="option"><input type="radio" name="answer" value="10"> 10</label>
-                <label class="option"><input type="radio" name="answer" value="15"> 15</label>
-                <label class="option"><input type="radio" name="answer" value="20"> 20</label>
-                <label class="option"><input type="radio" name="answer" value="25"> 25</label>
-
-                <button class="btn btn-primary" style="margin-top:14px;" onclick="submitAnswer()">Save answer</button>
-            </div>
-
+    <!-- result -->
+    <div class="overlay" id="resultOverlay">
+        <div class="modal" style="text-align:center;">
+            <h2>Exam submitted</h2>
+            <p class="subtitle" style="margin-bottom:0;">Your answers have been recorded.</p>
+            <div class="big-score" id="resultScore">–</div>
+            <p class="helper-text" id="resultNote"></p>
+            <a class="btn btn-primary" id="resultBtn" href="/dashboard" style="margin-top:14px;">Back to dashboard</a>
         </div>
-
-        <div class="card" style="margin-top:24px;">
-            <h3>Activity log</h3>
-            <div class="console" id="event-log">
-                <div class="console-line"><span class="t">--:--:--</span>Monitoring started…</div>
-            </div>
-        </div>
-
-    </main>
+    </div>
 
 <script>
+
+    /* ================= EXAM STATE ================= */
+
+    const QUESTIONS = {{ questions|tojson }};
+    const SAVED = {{ saved_answers|tojson }};
+    let remaining = {{ remaining_seconds }};
+    let current = 0;
+    let submitting = false;
+    let paused = false;
+
+    // answers[qno] = { selected: "A"|null, marked: bool }
+    const answers = {};
+    const visited = new Set([QUESTIONS[0].no]);
+    QUESTIONS.forEach(q => {
+        const s = SAVED[String(q.no)];
+        answers[q.no] = { selected: s ? s.selected : null, marked: s ? s.marked : false };
+        if (s) visited.add(q.no);
+    });
+
+    const LETTERS = ["A", "B", "C", "D"];
+
+    function paletteClass(q) {
+        const a = answers[q.no];
+        let cls = "pal";
+        if (a.marked) cls += " marked";
+        if (a.selected) cls += " answered";
+        else if (visited.has(q.no) && !a.marked) cls += " notanswered";
+        if (QUESTIONS[current].no === q.no) cls += " current";
+        return cls;
+    }
+
+    function renderPalette() {
+        const pal = document.getElementById("palette");
+        pal.innerHTML = "";
+        QUESTIONS.forEach((q, i) => {
+            const b = document.createElement("button");
+            b.className = paletteClass(q);
+            b.textContent = q.no;
+            b.addEventListener("click", () => goTo(i));
+            pal.appendChild(b);
+        });
+        const done = QUESTIONS.filter(q => answers[q.no].selected).length;
+        document.getElementById("pal-count").textContent = done + " / " + QUESTIONS.length + " answered";
+    }
+
+    function renderQuestion() {
+        const q = QUESTIONS[current];
+        visited.add(q.no);
+
+        document.getElementById("q-title").textContent = "Question " + q.no + " of " + QUESTIONS.length;
+        document.getElementById("q-section").textContent = "Section: " + q.section;
+        document.getElementById("q-text").textContent = q.text;
+
+        const code = document.getElementById("q-code");
+        if (q.code) { code.textContent = q.code; code.style.display = "block"; }
+        else { code.style.display = "none"; }
+
+        const box = document.getElementById("q-options");
+        box.innerHTML = "";
+        q.options.forEach((text, i) => {
+            const letter = LETTERS[i];
+            const row = document.createElement("div");
+            row.className = "opt" + (answers[q.no].selected === letter ? " selected" : "");
+            row.innerHTML = '<span class="letter">' + letter + '</span><span></span>';
+            row.lastChild.textContent = text;
+            row.addEventListener("click", () => selectOption(letter));
+            box.appendChild(row);
+        });
+
+        document.getElementById("prevBtn").disabled = current === 0;
+        document.getElementById("nextBtn").textContent =
+            current === QUESTIONS.length - 1 ? "Save" : "Save & Next →";
+        renderPalette();
+    }
+
+    function goTo(i) {
+        current = Math.max(0, Math.min(QUESTIONS.length - 1, i));
+        renderQuestion();
+    }
+
+    function persist(q) {
+        const a = answers[q.no];
+        fetch("/save-answer", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question_no: q.no, selected: a.selected, marked: a.marked })
+        }).catch(err => console.error("Save answer error:", err));
+    }
+
+    function selectOption(letter) {
+        const q = QUESTIONS[current];
+        answers[q.no].selected = letter;
+        logBrowserEvent("answer_selected", "Candidate selected an answer for question " + q.no);
+        persist(q);
+        renderQuestion();
+    }
+
+    document.getElementById("clearBtn").addEventListener("click", function () {
+        const q = QUESTIONS[current];
+        answers[q.no].selected = null;
+        persist(q);
+        renderQuestion();
+    });
+
+    document.getElementById("markBtn").addEventListener("click", function () {
+        const q = QUESTIONS[current];
+        answers[q.no].marked = true;
+        persist(q);
+        if (current < QUESTIONS.length - 1) goTo(current + 1); else renderQuestion();
+    });
+
+    document.getElementById("nextBtn").addEventListener("click", function () {
+        const q = QUESTIONS[current];
+        answers[q.no].marked = false;
+        persist(q);
+        logBrowserEvent("answer_saved", "Candidate saved answer for question " + q.no);
+        if (current < QUESTIONS.length - 1) goTo(current + 1); else renderQuestion();
+    });
+
+    document.getElementById("prevBtn").addEventListener("click", () => goTo(current - 1));
+
+    /* ================= TIMER ================= */
+
+    const timerBox = document.getElementById("timer");
+    const timerText = document.getElementById("timer-text");
+    const deadline = Date.now() + remaining * 1000;
+
+    function tick() {
+        const left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+        const m = String(Math.floor(left / 60)).padStart(2, "0");
+        const s = String(left % 60).padStart(2, "0");
+        timerText.textContent = m + ":" + s;
+        timerBox.classList.toggle("low", left <= 300);
+        if (left === 0 && !submitting) {
+            clearInterval(timerInterval);
+            doSubmit(true);
+        }
+    }
+    const timerInterval = setInterval(tick, 1000);
+    tick();
 
     /* ================= CAMERA / FACE MONITORING ================= */
 
@@ -137,6 +447,8 @@ print(x + 5)</pre>
         });
 
     function captureAndSendFrame() {
+
+        if (!video.videoWidth) return;
 
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
@@ -169,81 +481,39 @@ print(x + 5)</pre>
 
     function logBrowserEvent(eventType, details) {
 
+        if (submitting && eventType !== "exam_submitted") return;
+
         fetch("/log-browser-event", {
             method: "POST",
-
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            body: JSON.stringify({
-                event_type: eventType,
-                details: details
-            })
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ event_type: eventType, details: details })
         })
-
         .then(response => response.json())
-
         .then(result => {
-
-            console.log(
-                "Browser event result:",
-                result
-            );
-
-            // ---------------------------------------------
-            // Dynamic screenshot trigger
-            // ---------------------------------------------
-
+            // Dynamic screenshot trigger for suspicious events
             if (result.screenshot_required) {
-
-                console.log(
-                    "Suspicious event detected."
-                );
-
-                console.log(
-                    "Capturing screenshot..."
-                );
-
                 sendScreenshot();
             }
-
         })
-
-        .catch(error => {
-
-            console.error(
-                "Browser event error:",
-                error
-            );
-
-        });
-
-        displayEvent(
-            eventType,
-            details
-        );
-    }
-
-    function displayEvent(eventType, details) {
-
-        const eventLog = document.getElementById("event-log");
-        const time = new Date().toLocaleTimeString();
+        .catch(error => console.error("Browser event error:", error));
 
         const flagTypes = ["tab_switch", "focus_lost", "right_click", "copy_attempt", "paste_attempt", "cut_attempt"];
-
-        const line = document.createElement("div");
-        line.className = "console-line" + (flagTypes.includes(eventType) ? " flag" : "");
-        line.innerHTML = `<span class="t">${time}</span>${eventType} — ${details}`;
-
-        eventLog.appendChild(line);
-        eventLog.scrollTop = eventLog.scrollHeight;
+        const dot = document.getElementById("browser-dot");
+        const label = document.getElementById("browser-status");
+        if (flagTypes.includes(eventType)) {
+            dot.className = "status-dot dot-warn";
+            label.textContent = "Activity logged";
+            setTimeout(function () {
+                dot.className = "status-dot dot-good";
+                label.textContent = "Active";
+            }, 4000);
+        }
     }
 
     window.addEventListener("load", function () {
         logBrowserEvent("exam_started", "Candidate opened examination page");
         startScreenCapture();
-        
+        renderQuestion();
     });
 
     document.addEventListener("visibilitychange", function () {
@@ -293,238 +563,185 @@ print(x + 5)</pre>
         }
     });
 
-    document.querySelectorAll('input[name="answer"]').forEach(function (option) {
-        option.addEventListener("change", function () {
-            logBrowserEvent("answer_selected", "Candidate selected an answer");
-        });
+    window.addEventListener("beforeunload", function (e) {
+        if (!submitting) { e.preventDefault(); e.returnValue = ""; }
     });
-
-    function submitAnswer() {
-        logBrowserEvent("answer_saved", "Candidate saved answer");
-        alert("Answer saved successfully");
-    }
 
     /* ================= SESSION LIFECYCLE ================= */
 
     const pauseBtn = document.getElementById("pauseBtn");
     const resumeBtn = document.getElementById("resumeBtn");
-    const submitBtn = document.getElementById("submitBtn");
     const sessionBadge = document.getElementById("session-badge");
+    const layout = document.getElementById("examLayout");
+    const pausedOverlay = document.getElementById("pausedOverlay");
 
-    pauseBtn.addEventListener("click", function () {
+    function setPaused(state) {
+        paused = state;
+        pausedOverlay.classList.toggle("show", state);
+        layout.classList.toggle("exam-blocked", state);
+        sessionBadge.textContent = state ? "paused" : "in progress";
+        sessionBadge.className = "badge " + (state ? "badge-paused" : "badge-progress");
+        pauseBtn.style.display = state ? "none" : "";
+        resumeBtn.style.display = state ? "" : "none";
+    }
+
+    function pauseExam() {
         fetch("/pause-exam", { method: "POST" })
             .then(r => r.json())
             .then(() => {
-                sessionBadge.textContent = "paused";
-                sessionBadge.className = "badge badge-paused";
-                pauseBtn.style.display = "none";
-                resumeBtn.style.display = "inline-block";
+                setPaused(true);
                 logBrowserEvent("exam_paused", "Candidate paused the exam");
             });
-    });
+    }
 
-    resumeBtn.addEventListener("click", function () {
+    function resumeExam() {
         fetch("/resume-exam", { method: "POST" })
             .then(r => r.json())
             .then(() => {
-                sessionBadge.textContent = "in progress";
-                sessionBadge.className = "badge badge-progress";
-                resumeBtn.style.display = "none";
-                pauseBtn.style.display = "inline-block";
+                setPaused(false);
                 logBrowserEvent("exam_resumed", "Candidate resumed the exam");
             });
+    }
+
+    pauseBtn.addEventListener("click", pauseExam);
+    resumeBtn.addEventListener("click", resumeExam);
+    document.getElementById("resumeBtn2").addEventListener("click", resumeExam);
+
+    /* ---------- submit ---------- */
+
+    const submitOverlay = document.getElementById("submitOverlay");
+
+    document.getElementById("submitBtn").addEventListener("click", function () {
+        const total = QUESTIONS.length;
+        const answered = QUESTIONS.filter(q => answers[q.no].selected).length;
+        const marked = QUESTIONS.filter(q => answers[q.no].marked).length;
+        document.getElementById("s-answered").textContent = answered;
+        document.getElementById("s-unanswered").textContent = total - answered;
+        document.getElementById("s-marked").textContent = marked;
+        submitOverlay.classList.add("show");
     });
 
-    submitBtn.addEventListener("click", function () {
-        if (!confirm("Submit your exam now? You won't be able to make further changes.")) {
-            return;
-        }
-        fetch("/submit-exam", { method: "POST" })
-            .then(r => r.json())
-            .then(data => {
-                sessionBadge.textContent = "submitted";
-                sessionBadge.className = "badge badge-submitted";
-                alert("Exam submitted successfully.");
-                window.location.href = data.redirect || "/dashboard";
-            });
+    document.getElementById("cancelSubmit").addEventListener("click", function () {
+        submitOverlay.classList.remove("show");
     });
 
-    // start camera and ask permission for screen capture
-    
+    document.getElementById("confirmSubmit").addEventListener("click", function () {
+        doSubmit(false);
+    });
+
+    function doSubmit(auto) {
+
+        if (submitting) return;
+        submitting = true;
+
+        submitOverlay.classList.remove("show");
+        pausedOverlay.classList.remove("show");
+        clearInterval(timerInterval);
+
+        fetch("/submit-exam", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ answers: answers })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (screenStream) screenStream.getTracks().forEach(t => t.stop());
+            if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+
+            sessionBadge.textContent = "submitted";
+            sessionBadge.className = "badge badge-submitted";
+
+            if (!data.success) {
+                alert(data.message || "Submission failed. Please contact the invigilator.");
+                submitting = false;
+                return;
+            }
+
+            document.getElementById("resultScore").textContent =
+                data.exam_score + " / " + data.exam_total;
+            document.getElementById("resultNote").textContent = auto
+                ? "Time was up, so your exam was submitted automatically."
+                : "Thank you. Your session will be reviewed by an invigilator.";
+            document.getElementById("resultBtn").href = data.redirect || "/dashboard";
+            document.getElementById("resultOverlay").classList.add("show");
+        })
+        .catch(err => {
+            console.error(err);
+            submitting = false;
+            alert("Could not reach the server. Please try submitting again.");
+        });
+    }
+
+    /* ================= SCREEN CAPTURE / EVIDENCE ================= */
+
     async function startScreenCapture() {
 
-    try {
+        try {
 
-        screenStream =
-            await navigator.mediaDevices.getDisplayMedia({
-                video: true
+            screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+
+            const screenVideo = document.getElementById("screenVideo");
+            screenVideo.srcObject = screenStream;
+
+            // Detect when candidate stops sharing
+            const videoTrack = screenStream.getVideoTracks()[0];
+
+            videoTrack.addEventListener("ended", function () {
+                screenStream = null;
+                logBrowserEvent("screen_share_stopped", "Candidate stopped sharing the screen");
             });
 
-        const video =
-            document.getElementById("screenVideo");
-
-        video.srcObject = screenStream;
-
-        console.log(
-            "Screen capture started."
-        );
-
-        // Detect when candidate stops sharing
-        const videoTrack =
-            screenStream.getVideoTracks()[0];
-
-        videoTrack.addEventListener(
-            "ended",
-            function () {
-
-                console.log(
-                    "Screen sharing stopped."
-                );
-
-                screenStream = null;
-            }
-        );
-
-    } catch (error) {
-
-        console.error(
-            "Screen capture permission denied:",
-            error
-        );
-
-        screenStream = null;
-    }
-}
-
-function captureScreenshot() {
-
-    const video =
-        document.getElementById(
-            "screenVideo"
-        );
-
-    if (!video) {
-
-        console.error(
-            "Screen video element not found."
-        );
-
-        return null;
+        } catch (error) {
+            console.error("Screen capture permission denied:", error);
+            screenStream = null;
+        }
     }
 
-    if (
-        video.readyState < 2 ||
-        video.videoWidth === 0 ||
-        video.videoHeight === 0
-    ) {
+    function captureScreenshot() {
 
-        console.error(
-            "Screen video is not ready."
-        );
+        const screenVideo = document.getElementById("screenVideo");
 
-        return null;
-    }
-
-    const canvas =
-        document.createElement(
-            "canvas"
-        );
-
-    canvas.width =
-        video.videoWidth;
-
-    canvas.height =
-        video.videoHeight;
-
-    const context =
-        canvas.getContext("2d");
-
-    context.drawImage(
-        video,
-        0,
-        0,
-        canvas.width,
-        canvas.height
-    );
-
-    return canvas.toDataURL(
-        "image/jpeg",
-        0.8
-    );
-}
-
-async function sendScreenshot() {
-
-    const screenshot =
-        captureScreenshot();
-
-    if (!screenshot) {
-
-        console.error(
-            "Screenshot could not be captured."
-        );
-
-        return;
-    }
-
-    try {
-
-        const response =
-            await fetch(
-                "/upload-evidence",
-                {
-                    method: "POST",
-
-                    headers: {
-                        "Content-Type":
-                            "application/json"
-                    },
-
-                    body: JSON.stringify({
-                        evidence_type:
-                            "screenshot",
-
-                        image:
-                            screenshot
-                    })
-                }
-            );
-
-        const result =
-            await response.json();
-
-        console.log(
-            "Screenshot upload result:",
-            result
-        );
-
-        if (result.success) {
-
-            console.log(
-                "Screenshot evidence saved."
-            );
-
-            console.log(
-                "SHA-256:",
-                result.sha256_hash
-            );
-
-        } else {
-
-            console.error(
-                "Evidence upload failed:",
-                result.message
-            );
+        if (!screenVideo ||
+            screenVideo.readyState < 2 ||
+            screenVideo.videoWidth === 0 ||
+            screenVideo.videoHeight === 0) {
+            return null;
         }
 
-    } catch (error) {
+        const shot = document.createElement("canvas");
+        shot.width = screenVideo.videoWidth;
+        shot.height = screenVideo.videoHeight;
+        shot.getContext("2d").drawImage(screenVideo, 0, 0, shot.width, shot.height);
 
-        console.error(
-            "Screenshot upload error:",
-            error
-        );
+        return shot.toDataURL("image/jpeg", 0.8);
     }
-}
+
+    async function sendScreenshot() {
+
+        const screenshot = captureScreenshot();
+
+        if (!screenshot) {
+            console.error("Screenshot could not be captured.");
+            return;
+        }
+
+        try {
+            const response = await fetch("/upload-evidence", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ evidence_type: "screenshot", image: screenshot })
+            });
+
+            const result = await response.json();
+
+            if (!result.success) {
+                console.error("Evidence upload failed:", result.message);
+            }
+
+        } catch (error) {
+            console.error("Screenshot upload error:", error);
+        }
+    }
 
 </script>
 

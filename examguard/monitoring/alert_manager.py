@@ -9,7 +9,7 @@ def create_alert(
     
     try:
         existing_alert = connection.execute("""
-                                            select id from alerts where session_id=? and alert_type=? and status="open"
+                                            select id from alerts where session_id=? and alert_type=? and status='open'
                                             """,(session_id,alert_type)).fetchone()
         if existing_alert:
             print("alert already exists")
@@ -24,14 +24,17 @@ def create_alert(
         print("Alert created successfully")
         return True
     except Exception as e:
+        connection.rollback()
         print(f"Error creating alert: {e}")
         return False
+    finally:
+        connection.close()
     
 # connect alert to integrity score
 
 def create_risk_alert(candidate_id, session_id, risk_level, integrity_score):
-    connection = get_db()
-    
+    risk_level = str(risk_level).lower()
+
     if risk_level == "low":
         print("Risk level is low, no alert created.")
         return False

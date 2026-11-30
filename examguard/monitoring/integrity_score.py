@@ -1,3 +1,4 @@
+import pandas as pd
 from datetime import datetime
 from database import get_db
 import sys
@@ -491,25 +492,14 @@ def save_integrity_score(result):
                 risk_level,
                 computed_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+            VALUES (?, ?, ?, ?, ?, ?, ?)
 
-            ON CONFLICT(session_id)
-            DO UPDATE SET
-
-                event_penalty =
-                    excluded.event_penalty,
-
-                face_presence_ratio =
-                    excluded.face_presence_ratio,
-
-                integrity_score =
-                    excluded.integrity_score,
-
-                risk_level =
-                    excluded.risk_level,
-
-                computed_at =
-                    excluded.computed_at
+            ON DUPLICATE KEY UPDATE
+                event_penalty = VALUES(event_penalty),
+                face_presence_ratio = VALUES(face_presence_ratio),
+                integrity_score = VALUES(integrity_score),
+                risk_level = VALUES(risk_level),
+                computed_at = VALUES(computed_at)
 
         """, (
             result["session_id"],
@@ -517,7 +507,8 @@ def save_integrity_score(result):
             result["event_penalty"],
             result["face_presence_ratio"],
             result["integrity_score"],
-            result["risk_level"]
+            result["risk_level"],
+            datetime.now().isoformat()
         ))
 
 
